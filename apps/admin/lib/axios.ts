@@ -6,7 +6,7 @@ import type { ApiResponse } from "@shopease/shared";
 import { SESSION_COOKIE } from "./session-cookie";
 
 /** Admin talks to the API only from the server (server components / server actions). */
-export const BASE_URL = process.env.API_URL ?? "http://localhost:4000";
+export const BASE_URL = process.env.API_URL ?? "http://localhost:8080";
 
 export const api = axios.create({
   baseURL: BASE_URL,

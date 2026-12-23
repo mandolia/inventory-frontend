@@ -12,5 +12,6 @@ export function me() {
 
 /** POST /api/admin/auth/login — a 401 here means bad credentials, so don't redirect to /logout. */
 export function login(payload: LoginPayload) {
+  console.log("login payload", payload);
   return http.post<LoginResponse, LoginPayload>("/api/admin/auth/login", payload, { redirectOn401: false });
 }
