@@ -1,0 +1,28 @@
+import type { dashboard as en } from "../en/dashboard";
+
+export const dashboard: typeof en = {
+  title: "डैशबोर्ड",
+  billingDesk: "🧾 बिलिंग डेस्क",
+  addProduct: "+ उत्पाद जोड़ें",
+  todaysSales: "आज की बिक्री",
+  billsToday: "आज के बिल",
+  totalProducts: "कुल उत्पाद",
+  activeProducts: "सक्रिय (स्टोर में दिख रहे)",
+  outOfStock: "स्टॉक खत्म",
+  inventoryValue: "इन्वेंटरी मूल्य",
+  costValue: "खरीद मूल्य पर स्टॉक का मूल्य",
+  categories: "श्रेणियाँ",
+  activeCategories: "सक्रिय श्रेणियाँ",
+  subCategories: "उप-श्रेणियाँ",
+  categoriesWithoutImage: "बिना चित्र की श्रेणियाँ",
+  addCategory: "+ श्रेणी जोड़ें",
+  viewAll: "सभी देखें",
+  noCategories: "अभी कोई श्रेणी नहीं है।",
+  subCategoryCount: "{count} उप-श्रेणियाँ",
+  subCategoryCountOne: "1 उप-श्रेणी",
+  hidden: "छिपा हुआ",
+  productsByCategory: "श्रेणी के अनुसार उत्पाद",
+  lowStock: "कम स्टॉक (10 या कम)",
+  wellStocked: "सभी उत्पादों का पर्याप्त स्टॉक है।",
+  left: "{count} बचे",
+};

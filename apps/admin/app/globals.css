@@ -1,0 +1,8 @@
+@import "tailwindcss";
+/* Shared package holds class names (product colours) used by this app */
+@source "../../../packages/shared/src";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), var(--font-devanagari), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono);
+}

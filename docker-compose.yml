@@ -1,0 +1,36 @@
+# Runs the storefront and admin panel together. The backend API is not part of this project:
+# point API_URL / API_PUBLIC_URL at wherever your API runs.
+#   1. cp .env.docker.example .env      (then fill in the values)
+#   2. docker compose up --build -d
+# Storefront: http://localhost:3000   Admin: http://localhost:3001
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Built into the browser code: rebuild (docker compose build web) after changing it.
+        NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:?Set API_PUBLIC_URL in .env}
+    restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:?Set API_URL in .env}
+      NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:?Set API_PUBLIC_URL in .env}
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:?Set REVALIDATE_SECRET in .env}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:?Set API_URL in .env}
+      # Where the browser loads uploaded images from.
+      PUBLIC_API_URL: ${API_PUBLIC_URL:?Set API_PUBLIC_URL in .env}
+      WEB_URL: http://web:3000
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:?Set REVALIDATE_SECRET in .env}
+      # false = allow logging in over plain http. Set true once the admin is served over https.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      - "${ADMIN_PORT:-3001}:3001"

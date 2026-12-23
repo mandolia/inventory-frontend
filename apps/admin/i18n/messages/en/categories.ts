@@ -1,0 +1,41 @@
+/** Category and sub-category screens (list, add/edit form). */
+export const categories = {
+  title: "Categories",
+  add: "+ Add category",
+  addTitle: "Add category",
+  create: "Create category",
+  editTitle: "Edit category: {name}",
+  searchPlaceholder: "Search categories…",
+  noun: "categories",
+  colCategory: "Category",
+  colSubCategories: "Sub-categories",
+  colProducts: "Products",
+  addSub: "+ Sub",
+  noMatch: "No categories match your search.",
+  empty: "No categories yet. Add your first one!",
+  confirmOff:
+    'Deactivate "{name}"? Its {subs} sub-categories and {products} products will be hidden from the store until you turn it back on.',
+  // Shared form
+  parentCategory: "Parent category",
+  chooseCategory: "Choose a category…",
+  categoryName: "Category name",
+  sub: {
+    title: "Sub-categories",
+    add: "+ Add sub-category",
+    addTitle: "Add sub-category",
+    create: "Create sub-category",
+    editTitle: "Edit sub-category: {name}",
+    searchPlaceholder: "Search sub-categories…",
+    noun: "sub-categories",
+    colSubCategory: "Sub-category",
+    colParent: "Parent category",
+    noCategories: "Create a category first, then add sub-categories to it.",
+    noMatch: "No sub-categories match.",
+    empty: "No sub-categories yet. Add your first one!",
+    confirmOff:
+      'Deactivate "{name}"? Its {products} products will be hidden from the store until you turn it back on.',
+    needCategory: "You need a category first.",
+    addCategory: "Add a category",
+    subCategoryName: "Sub-category name",
+  },
+};

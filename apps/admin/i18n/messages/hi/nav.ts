@@ -1,0 +1,14 @@
+import type { nav as en } from "../en/nav";
+
+export const nav: typeof en = {
+  dashboard: "डैशबोर्ड",
+  pos: "बिलिंग डेस्क",
+  sales: "बिक्री",
+  products: "उत्पाद",
+  addProduct: "उत्पाद जोड़ें",
+  categories: "श्रेणियाँ",
+  subCategories: "उप-श्रेणियाँ",
+  settings: "स्टोर सेटिंग्स",
+  logout: "लॉग आउट",
+  brandAdmin: "{name} एडमिन",
+};

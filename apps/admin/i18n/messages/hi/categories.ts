@@ -1,0 +1,41 @@
+import type { categories as en } from "../en/categories";
+
+export const categories: typeof en = {
+  title: "श्रेणियाँ",
+  add: "+ श्रेणी जोड़ें",
+  addTitle: "श्रेणी जोड़ें",
+  create: "श्रेणी बनाएँ",
+  editTitle: "श्रेणी संपादित करें: {name}",
+  searchPlaceholder: "श्रेणियाँ खोजें…",
+  noun: "श्रेणियाँ",
+  colCategory: "श्रेणी",
+  colSubCategories: "उप-श्रेणियाँ",
+  colProducts: "उत्पाद",
+  addSub: "+ उप",
+  noMatch: "आपकी खोज से कोई श्रेणी नहीं मिली।",
+  empty: "अभी कोई श्रेणी नहीं है। अपनी पहली श्रेणी जोड़ें!",
+  confirmOff:
+    '"{name}" को निष्क्रिय करें? इसकी {subs} उप-श्रेणियाँ और {products} उत्पाद स्टोर से तब तक छिपे रहेंगे जब तक आप इसे फिर से चालू नहीं करते।',
+  parentCategory: "मुख्य श्रेणी",
+  chooseCategory: "श्रेणी चुनें…",
+  categoryName: "श्रेणी का नाम",
+  sub: {
+    title: "उप-श्रेणियाँ",
+    add: "+ उप-श्रेणी जोड़ें",
+    addTitle: "उप-श्रेणी जोड़ें",
+    create: "उप-श्रेणी बनाएँ",
+    editTitle: "उप-श्रेणी संपादित करें: {name}",
+    searchPlaceholder: "उप-श्रेणियाँ खोजें…",
+    noun: "उप-श्रेणियाँ",
+    colSubCategory: "उप-श्रेणी",
+    colParent: "मुख्य श्रेणी",
+    noCategories: "पहले एक श्रेणी बनाएँ, फिर उसमें उप-श्रेणियाँ जोड़ें।",
+    noMatch: "कोई उप-श्रेणी नहीं मिली।",
+    empty: "अभी कोई उप-श्रेणी नहीं है। अपनी पहली उप-श्रेणी जोड़ें!",
+    confirmOff:
+      '"{name}" को निष्क्रिय करें? इसके {products} उत्पाद स्टोर से तब तक छिपे रहेंगे जब तक आप इसे फिर से चालू नहीं करते।',
+    needCategory: "पहले आपको एक श्रेणी चाहिए।",
+    addCategory: "श्रेणी जोड़ें",
+    subCategoryName: "उप-श्रेणी का नाम",
+  },
+};

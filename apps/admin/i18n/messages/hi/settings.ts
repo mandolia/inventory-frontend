@@ -1,0 +1,25 @@
+import type { settings as en } from "../en/settings";
+
+export const settings: typeof en = {
+  title: "स्टोर सेटिंग्स",
+  subtitle: "आपका ब्रांड, पता और GST विवरण। ये हर बिल पर छपते हैं।",
+  saved: "✓ सेटिंग्स सहेजी गईं",
+  brand: "ब्रांड",
+  storeName: "स्टोर / ब्रांड का नाम",
+  logo: "लोगो (JPEG, PNG, WebP या GIF, अधिकतम 2 MB)",
+  logoTooLarge: "लोगो 2 MB या उससे छोटा होना चाहिए।",
+  removeLogo: "मौजूदा लोगो हटाएँ",
+  contact: "संपर्क",
+  address: "पता",
+  phone: "फ़ोन",
+  email: "ईमेल",
+  taxAndBill: "टैक्स और बिल",
+  gstNumber: "GST नंबर (GSTIN)",
+  gstHint: "15 अक्षर, जैसे 27ABCDE1234F1Z5. पंजीकृत नहीं हैं तो खाली छोड़ें।",
+  taxRate: "कीमतों में शामिल GST दर (%)",
+  taxRateHint: "बिल पर CGST + SGST के रूप में दिखती है। 0 रखने पर टैक्स की पंक्तियाँ नहीं दिखेंगी।",
+  billFooter: "बिल का फ़ुटर",
+  headerPreview: "बिल हेडर का पूर्वावलोकन",
+  storeNamePlaceholder: "स्टोर का नाम",
+  save: "सेटिंग्स सहेजें",
+};

@@ -1,0 +1,11 @@
+# Keep the build context small and never send secrets or local data to Docker.
+**/node_modules
+**/.next
+**/.turbo
+**/tsconfig.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+**/Dockerfile
+docker-compose.yml
