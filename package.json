@@ -6,13 +6,13 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck"
+    "dev": "nx run-many -t dev",
+    "build": "nx run-many -t build",
+    "lint": "nx run-many -t lint",
+    "typecheck": "nx run-many -t typecheck"
   },
+  "packageManager": "npm@10.8.2",
   "devDependencies": {
-    "turbo": "^2"
-  },
-  "packageManager": "npm@10.8.2"
+    "nx": "^24.2.1"
+  }
 }
