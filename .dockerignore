@@ -2,7 +2,6 @@
 **/node_modules
 **/.next
 **/.turbo
-**/.nx
 **/tsconfig.tsbuildinfo
 **/.env
 **/.env.*

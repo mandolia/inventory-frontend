@@ -1,6 +1,5 @@
 node_modules
-.nx/cache
-.nx/workspace-data
+.turbo
 .next
 dist
 out
