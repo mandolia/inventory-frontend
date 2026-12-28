@@ -8,6 +8,7 @@ export const nav: typeof en = {
   addProduct: "उत्पाद जोड़ें",
   categories: "श्रेणियाँ",
   subCategories: "उप-श्रेणियाँ",
+  colors: "रंग",
   settings: "स्टोर सेटिंग्स",
   logout: "लॉग आउट",
   brandAdmin: "{name} एडमिन",

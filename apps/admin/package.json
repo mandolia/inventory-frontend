@@ -12,6 +12,7 @@
   "dependencies": {
     "@shopease/shared": "*",
     "axios": "^1.22.0",
+    "exceljs": "^4.4.0",
     "jsbarcode": "^3.12.3",
     "next": "16.5.3",
     "react": "19.3.1",

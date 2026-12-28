@@ -81,6 +81,12 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                     <div>
                       <p className="font-medium">{p.name}</p>
                       {p.badge && <p className="text-xs text-gray-500">{t.badges[p.badge] ?? p.badge}</p>}
+                      {p.productColor && (
+                        <p className="flex items-center gap-1.5 text-xs text-gray-500">
+                          <span className="h-3 w-3 rounded-full ring-1 ring-gray-300" style={{ backgroundColor: p.productColor.code }} aria-hidden />
+                          {p.productColor.title} <span className="font-mono">{p.productColor.code}</span>
+                        </p>
+                      )}
                       {p.barcode && <p className="font-mono text-xs text-gray-400">{p.barcode}</p>}
                     </div>
                   </div>

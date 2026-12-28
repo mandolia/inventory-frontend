@@ -16,6 +16,7 @@ const links: { href: string; label: keyof Messages["nav"]; icon: string }[] = [
   { href: "/products/new", label: "addProduct", icon: "➕" },
   { href: "/categories", label: "categories", icon: "🗂️" },
   { href: "/subcategories", label: "subCategories", icon: "🏷️" },
+  { href: "/colors", label: "colors", icon: "🎨" },
   { href: "/settings", label: "settings", icon: "⚙️" },
 ];
 

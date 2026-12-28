@@ -7,18 +7,25 @@ import {
   IMAGE_MAX_BYTES,
   IMAGE_MIME_TYPES,
   categoryInputSchema,
+  colorImportSchema,
+  colorInputSchema,
+  colorTypeSchema,
   productInputSchema,
   saleInputSchema,
   settingsInputSchema,
   subCategoryInputSchema,
+  type ColorBulkDelete,
+  type ColorInput,
   type ProductInput,
   type SaleInput,
 } from "@shopease/shared";
 import { fmt } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { ApiError } from "./axios";
+import { COLOR_FILE_MAX_BYTES, parseColorWorkbook } from "./colorExcel";
 import * as authService from "./services/auth";
 import * as categoryService from "./services/categories";
+import * as colorService from "./services/colors";
 import * as productService from "./services/products";
 import * as saleService from "./services/sales";
 import * as settingsService from "./services/settings";
@@ -64,7 +71,7 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
 
 function formToProduct(formData: FormData) {
   const raw: Record<string, unknown> = {};
-  for (const key of ["name", "description", "category", "subCategory", "price", "oldPrice", "costPrice", "barcode", "stock", "rating", "reviews", "emoji", "color", "badge"]) {
+  for (const key of ["name", "description", "category", "subCategory", "price", "oldPrice", "costPrice", "barcode", "stock", "rating", "reviews", "emoji", "color", "productColor", "badge"]) {
     const value = String(formData.get(key) ?? "").trim();
     if (value !== "") raw[key] = value; // empty optional fields are left out
   }
@@ -197,6 +204,103 @@ export async function deleteSubCategory(id: string): Promise<ActionResult> {
   return runMutation(() => subCategoryService.deleteSubCategory(id));
 }
 
+/* ---------- Colours ---------- */
+
+async function saveColor(save: (payload: ColorInput) => Promise<unknown>, formData: FormData): Promise<FormState> {
+  const parsed = colorInputSchema.safeParse({
+    title: formData.get("title"),
+    type: formData.get("type"),
+    code: formData.get("code"),
+    group: formData.get("group") ?? "",
+    categories: formData.getAll("categories"),
+    subCategories: formData.getAll("subCategories"),
+    isActive: formData.get("isActive") === "on",
+  });
+  if (!parsed.success) {
+    const { m } = await getI18n();
+    return { error: m.actions.fixFields, fieldErrors: toFieldErrors(parsed.error.issues) };
+  }
+  try {
+    await save(parsed.data);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { error: err.message, fieldErrors: err.issues ? toFieldErrors(err.issues) : undefined };
+    }
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  redirect("/colors");
+}
+
+export async function createColor(_prev: FormState, formData: FormData) {
+  return saveColor(colorService.createColor, formData);
+}
+
+export async function updateColor(id: string, _prev: FormState, formData: FormData) {
+  return saveColor((payload) => colorService.updateColor(id, payload), formData);
+}
+
+export async function deleteColor(id: string): Promise<ActionResult> {
+  return runMutation(() => colorService.deleteColor(id));
+}
+
+export async function deleteColors(target: ColorBulkDelete): Promise<ActionResult> {
+  return runMutation(() => colorService.deleteColors(target));
+}
+
+/** Outcome of an Excel import: a summary, or everything wrong with the file. */
+export type ImportResult = { success?: string; errors?: string[] };
+
+const MAX_IMPORT_ERRORS = 10;
+
+/** Imports the Excel file of one colour type, into a product category or sub-category if one is given. Nothing is saved unless every row is valid. */
+export async function importColors(formData: FormData): Promise<ImportResult> {
+  const { m } = await getI18n();
+  const t = m.colors;
+  const type = colorTypeSchema.safeParse(formData.get("type"));
+  if (!type.success) return { errors: [type.error.issues[0].message] };
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { errors: [t.fileMissing] };
+  if (!file.name.toLowerCase().endsWith(".xlsx")) return { errors: [t.fileType] };
+  if (file.size > COLOR_FILE_MAX_BYTES) return { errors: [fmt(t.fileSize, { mb: COLOR_FILE_MAX_BYTES / 1024 / 1024 })] };
+
+  const sheet = await parseColorWorkbook(await file.arrayBuffer());
+  if (!sheet.ok) {
+    if (sheet.reason === "columns") return { errors: [fmt(t.fileColumns, { columns: sheet.missing })] };
+    if (sheet.reason === "active") return { errors: [fmt(t.fileActive, { row: sheet.row })] };
+    return { errors: [t.fileUnreadable] };
+  }
+
+  // Catches choosing the file of another type by mistake.
+  const wrong = sheet.rows.find((r) => r.type && r.type.toLowerCase() !== type.data.toLowerCase());
+  if (wrong) return { errors: [fmt(t.fileWrongType, { row: wrong.row, found: wrong.type, expected: type.data })] };
+
+  const parsed = colorImportSchema.safeParse({
+    type: type.data,
+    category: formData.get("category") || undefined,
+    subCategory: formData.get("subCategory") || undefined,
+    colors: sheet.rows.map(({ title, code, group, isActive }) => ({ title, code, group, isActive })),
+  });
+  if (!parsed.success) {
+    const errors = parsed.error.issues.map(({ path, message }) => {
+      const row = typeof path[1] === "number" ? sheet.rows[path[1]].row : undefined;
+      return row ? fmt(t.rowError, { row, message }) : message;
+    });
+    const more = errors.length - MAX_IMPORT_ERRORS;
+    return { errors: more > 0 ? [...errors.slice(0, MAX_IMPORT_ERRORS), fmt(t.moreErrors, { count: more })] : errors };
+  }
+
+  try {
+    const { data } = await colorService.importColors(parsed.data);
+    revalidatePath("/", "layout");
+    return { success: fmt(t.imported, data) };
+  } catch (err) {
+    if (err instanceof ApiError) return { errors: [err.message] };
+    throw err;
+  }
+}
+
 /* ---------- Active / inactive switches ---------- */
 
 export async function setProductStatus(id: string, isActive: boolean): Promise<ActionResult> {
@@ -205,6 +309,10 @@ export async function setProductStatus(id: string, isActive: boolean): Promise<A
 
 export async function setCategoryStatus(id: string, isActive: boolean): Promise<ActionResult> {
   return runMutation(() => categoryService.setCategoryStatus(id, isActive));
+}
+
+export async function setColorStatus(id: string, isActive: boolean): Promise<ActionResult> {
+  return runMutation(() => colorService.setColorStatus(id, isActive));
 }
 
 export async function setSubCategoryStatus(id: string, isActive: boolean): Promise<ActionResult> {

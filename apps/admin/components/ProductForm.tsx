@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { BADGES, PRODUCT_COLORS, formatINR, generateEan13, type Product } from "@shopease/shared";
+import { BADGES, PRODUCT_COLORS, formatINR, generateEan13, isColorOfferedFor, type ColorItem, type Product } from "@shopease/shared";
 import { BarcodeSvg, PrintLabelButton } from "@/components/Barcode";
+import ColorPicker from "@/components/ColorPicker";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import type { FormState } from "@/lib/actions";
@@ -16,6 +17,8 @@ type Props = {
   product?: Product;
   categories: Option[];
   subCategories: Option[];
+  /** All colours; the form offers the active ones that fit the chosen category and sub-category. */
+  colors: ColorItem[];
   submitLabel: string;
 };
 
@@ -32,7 +35,7 @@ function Field({ label, name, error, children }: { label: string; name: string; 
   );
 }
 
-export default function ProductForm({ action, product, categories, subCategories, submitLabel }: Props) {
+export default function ProductForm({ action, product, categories, subCategories, colors, submitLabel }: Props) {
   const { m } = useI18n();
   const t = m.products;
   const [state, formAction, pending] = useActionState(action, {});
@@ -52,6 +55,17 @@ export default function ProductForm({ action, product, categories, subCategories
   const [subCategoryId, setSubCategoryId] = useState(product?.subCategory?.id ?? "");
   const subOptions = subCategories.filter((s) => s.category === categoryId);
 
+  const [productColorId, setProductColorId] = useState(product?.productColor?.id ?? "");
+  // Only those offered for the chosen category / sub-category, and the one the product already has.
+  const colorFits = (c: ColorItem, category: string, subCategory: string) =>
+    c.id === product?.productColor?.id || (c.isActive && isColorOfferedFor(c, category, subCategory));
+  const colorOptions = colors.filter((c) => colorFits(c, categoryId, subCategoryId));
+  function chooseCategory(category: string, subCategory: string) {
+    setCategoryId(category);
+    setSubCategoryId(subCategory);
+    const current = colors.find((c) => c.id === productColorId);
+    if (current && !colorFits(current, category, subCategory)) setProductColorId("");
+  }
   return (
     <form action={formAction} className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-5 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200 lg:col-span-2">
@@ -65,7 +79,7 @@ export default function ProductForm({ action, product, categories, subCategories
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label={t.category} name="category" error={errors.category}>
             <select id="category" name="category" required value={categoryId}
-              onChange={(e) => { setCategoryId(e.target.value); setSubCategoryId(""); }} className={input}>
+              onChange={(e) => chooseCategory(e.target.value, "")} className={input}>
               <option value="" disabled>{t.chooseCategory}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}{c.isActive ? "" : t.hiddenSuffix}</option>
@@ -79,7 +93,7 @@ export default function ProductForm({ action, product, categories, subCategories
           </Field>
           <Field label={t.subCategoryOptional} name="subCategory" error={errors.subCategory}>
             <select id="subCategory" name="subCategory" value={subCategoryId} disabled={!categoryId}
-              onChange={(e) => setSubCategoryId(e.target.value)} className={`${input} disabled:bg-gray-50 disabled:text-gray-400`}>
+              onChange={(e) => chooseCategory(categoryId, e.target.value)} className={`${input} disabled:bg-gray-50 disabled:text-gray-400`}>
               <option value="">{!categoryId ? t.chooseCategoryFirst : subOptions.length ? m.common.none : t.noSubCategories}</option>
               {subOptions.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}{s.isActive ? "" : t.hiddenSuffix}</option>
@@ -91,6 +105,14 @@ export default function ProductForm({ action, product, categories, subCategories
               <option value="">{m.common.none}</option>
               {BADGES.map((b) => <option key={b} value={b}>{t.badges[b] ?? b}</option>)}
             </select>
+          </Field>
+          <Field label={t.productColour} name="productColor" error={errors.productColor}>
+            <ColorPicker id="productColor" name="productColor" colors={colorOptions} value={productColorId} onChange={setProductColorId} />
+            {colorOptions.length === 0 && (
+              <p className="mt-1 text-xs text-gray-500">
+                {t.noColoursYet} <Link href="/colors" className="text-indigo-600 hover:underline">{t.addColour}</Link>.
+              </p>
+            )}
           </Field>
           <Field label={t.price} name="price" error={errors.price}>
             <input id="price" name="price" type="number" min="0" step="0.01" required defaultValue={product?.price}

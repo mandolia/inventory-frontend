@@ -3,6 +3,9 @@ import { z } from "zod";
 /** A MongoDB ObjectId as a 24-character hex string. */
 export const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 
+/** Largest page size the API accepts. */
+export const MAX_PAGE_SIZE = 100;
+
 export const BADGES = ["Sale", "New"] as const;
 
 /**
@@ -47,6 +50,8 @@ export const productInputSchema = z.object({
   reviews: z.coerce.number().int().min(0).default(0),
   emoji: z.string().trim().min(1).max(8).default("📦"),
   color: z.enum(PRODUCT_COLORS).default("bg-gray-50"),
+  /** Id of a colour from the Colours module (optional): the colour of the product itself. */
+  productColor: objectIdSchema.optional(),
   badge: z.enum(BADGES).optional(),
   isActive: z.boolean().default(true),
 });
@@ -61,10 +66,11 @@ export const statusInputSchema = z.object({ isActive: z.boolean() });
 export type StatusInput = z.infer<typeof statusInputSchema>;
 
 /** A product as returned by the API, with its category and sub-category summarised. */
-export type Product = Omit<ProductInput, "category" | "subCategory"> & {
+export type Product = Omit<ProductInput, "category" | "subCategory" | "productColor"> & {
   id: string;
   category: CategoryRef | null;
   subCategory?: CategoryRef | null;
+  productColor?: ColorRef | null;
   /**
    * True when the product is shown in the store: the product, its category and its
    * sub-category (if any) are all active. `isActive` is the product's own switch.
@@ -95,6 +101,114 @@ export const subCategoryInputSchema = categoryInputSchema.extend({
   category: z.string({ error: "Choose a parent category" }).regex(/^[a-f\d]{24}$/i, "Choose a parent category"),
 });
 export type SubCategoryInput = z.infer<typeof subCategoryInputSchema>;
+
+/* ---------- Colours ---------- */
+
+/** "ff0000", "#F00" or " #ff0000 " -> "#FF0000". Anything else is returned trimmed, to fail validation. */
+export function normalizeColorCode(value: string): string {
+  const hex = value.trim().replace(/^#/, "");
+  if (/^[a-f\d]{3}$/i.test(hex)) return `#${[...hex].map((c) => c + c).join("")}`.toUpperCase();
+  return /^[a-f\d]{6}$/i.test(hex) ? `#${hex.toUpperCase()}` : value.trim();
+}
+
+/** The group a colour belongs to, e.g. "Matte". Each type has its own Excel file. */
+export const colorTypeSchema = z
+  .string({ error: "Type is required" })
+  .trim()
+  .min(2, "Type must be at least 2 characters")
+  .max(40, "Type must be at most 40 characters");
+
+/** Validation for creating / updating a colour. `title` is unique within its type; codes may repeat, as on paint charts. */
+export const colorInputSchema = z.object({
+  title: z.string({ error: "Title is required" }).trim().min(2, "Title must be at least 2 characters").max(80, "Title must be at most 80 characters"),
+  type: colorTypeSchema,
+  /** Optional family within the type, e.g. "Lime & Olive". */
+  group: z.string().trim().max(60, "Colour group must be at most 60 characters").default(""),
+  /** Ids of the product categories it is offered for, including all their sub-categories. */
+  categories: z.array(objectIdSchema).default([]),
+  /** Ids of single sub-categories it is offered for. With no category and no sub-category it is offered everywhere. */
+  subCategories: z.array(objectIdSchema).default([]),
+  code: z
+    .string({ error: "Colour code is required" })
+    .transform(normalizeColorCode)
+    .pipe(z.string().regex(/^#[A-F\d]{6}$/, "Enter a hex colour code, e.g. #FF5733")),
+  isActive: z.boolean().default(true),
+});
+export type ColorInput = z.infer<typeof colorInputSchema>;
+
+export const COLOR_IMPORT_MAX_ROWS = 5000;
+
+/** One imported row. Without `isActive` / `group`, an existing colour keeps its own and a new one is active, without a group. */
+export const colorImportRowSchema = colorInputSchema
+  .omit({ type: true, isActive: true, group: true, categories: true, subCategories: true })
+  .extend({ isActive: z.boolean().optional(), group: colorInputSchema.shape.group.unwrap().optional() });
+
+/** Body of POST /api/colors/import: colours of a single type, matched to existing ones by title. */
+export const colorImportSchema = z.object({
+  type: colorTypeSchema,
+  /** Product category to put every colour of the file in (added to the ones a colour already has). */
+  category: objectIdSchema.optional(),
+  /** Puts the colours in this sub-category only, instead of the whole category. */
+  subCategory: objectIdSchema.optional(),
+  colors: z
+    .array(colorImportRowSchema)
+    .min(1, "The file has no colours")
+    .max(COLOR_IMPORT_MAX_ROWS, `At most ${COLOR_IMPORT_MAX_ROWS} colours can be imported at once`)
+    .superRefine((colors, ctx) => {
+      // The same row twice is harmless; one name with two codes is a mistake in the file.
+      const codes = new Map<string, string>();
+      colors.forEach(({ title, code }, i) => {
+        const key = title.toLowerCase();
+        const earlier = codes.get(key);
+        if (earlier && earlier !== code) {
+          ctx.addIssue({ code: "custom", path: [i, "title"], message: `"${title}" is repeated with another code (${earlier})` });
+        }
+        codes.set(key, earlier ?? code);
+      });
+    }),
+});
+export type ColorImport = z.infer<typeof colorImportSchema>;
+export type ColorImportResult = { type: string; created: number; updated: number };
+
+/** Filters of the colour list. Strict: a misspelt filter must fail, not match every colour. */
+export const colorFilterSchema = z.strictObject({
+  type: z.string().optional(),
+  category: z.string().optional(),
+  subCategory: z.string().optional(),
+  q: z.string().optional(),
+  status: z.string().optional(),
+});
+export type ColorFilter = z.infer<typeof colorFilterSchema>;
+
+/** Body of POST /api/colors/bulk-delete: the given colours, or every colour matching the filters. */
+export const colorBulkDeleteSchema = z.union([
+  z.strictObject({ ids: z.array(objectIdSchema).min(1).max(MAX_PAGE_SIZE) }),
+  z.strictObject({ all: z.literal(true), filter: colorFilterSchema }),
+]);
+export type ColorBulkDelete = z.infer<typeof colorBulkDeleteSchema>;
+
+/** A colour as embedded in products. */
+export type ColorRef = { id: string; title: string; type: string; code: string };
+
+/** A colour as returned by the API. */
+export type ColorItem = Omit<ColorInput, "categories" | "subCategories"> & {
+  id: string;
+  categories: CategoryRef[];
+  subCategories: (CategoryRef & { category: CategoryRef | null })[];
+  /** Number of products using this colour (included in list responses). */
+  productCount?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** True when a colour is offered for products of this category / sub-category. */
+export function isColorOfferedFor(color: ColorItem, categoryId: string, subCategoryId: string): boolean {
+  if (color.categories.length === 0 && color.subCategories.length === 0) return true;
+  return color.categories.some((c) => c.id === categoryId) || color.subCategories.some((s) => s.id === subCategoryId);
+}
+
+/** A colour type and how many colours it has (in the requested category / sub-category, if any). */
+export type ColorTypeSummary = { type: string; count: number };
 
 /** Image upload rules shared by the API and the admin form. */
 export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -257,7 +371,6 @@ export type ApiResponse<T = unknown> = {
 /** Page sizes offered in the admin. The API accepts any limit from 1 to MAX_PAGE_SIZE. */
 export const PAGE_SIZES = [10, 20, 50, 100] as const;
 export const DEFAULT_PAGE_SIZE = 10;
-export const MAX_PAGE_SIZE = 100;
 
 export type PaginationMeta = {
   page: number;
