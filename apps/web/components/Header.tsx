@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AccountMenu from "@/components/AccountMenu";
 import CartLink from "@/components/CartLink";
 import { getStoreSettings } from "@/lib/settings";
 
@@ -27,18 +28,7 @@ export default async function Header() {
 
         <div className="flex items-center gap-3">
           <CartLink />
-          <Link
-            href="/login"
-            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
-          >
-            Login
-          </Link>
-          <Link
-            href="/signup"
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-          >
-            Sign Up
-          </Link>
+          <AccountMenu />
         </div>
       </div>
     </header>

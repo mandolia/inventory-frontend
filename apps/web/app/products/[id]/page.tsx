@@ -2,10 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { formatINR, type Product } from "@shopease/shared";
+import { FREE_DELIVERY_FROM, formatINR, productLabel, variantLabel, type Product } from "@shopease/shared";
 import AddToCartButton from "@/components/AddToCartButton";
 import ProductCard from "@/components/ProductCard";
+import ProductGallery from "@/components/ProductGallery";
+import ProductImage from "@/components/ProductImage";
+import VariantPicker from "@/components/VariantPicker";
 import { getProduct, getProducts } from "@/lib/api";
+import { imageUrls } from "@/lib/images";
+import { groupVariants } from "@/lib/variants";
 
 export async function generateMetadata({ params }: PageProps<"/products/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -13,8 +18,8 @@ export async function generateMetadata({ params }: PageProps<"/products/[id]">):
   if (!product) return { title: "Product not found" };
   return {
     // The root layout's title template appends the store name.
-    title: product.name,
-    description: product.description || `Buy ${product.name} for ${formatINR(product.price)}.`,
+    title: productLabel(product),
+    description: product.description || `Buy ${productLabel(product)} for ${formatINR(product.price)}.`,
   };
 }
 
@@ -30,6 +35,10 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
 async function ProductDetails({ id }: { id: string }) {
   const product = await getProduct(id);
   if (!product) notFound();
+  // Without the other variants the page still sells this one.
+  const variants = product.variantGroup ? await getProducts({ group: product.variantGroup }).catch(() => [product]) : [product];
+
+  const images = imageUrls(product);
 
   const discount =
     product.oldPrice && product.oldPrice > product.price
@@ -61,8 +70,12 @@ async function ProductDetails({ id }: { id: string }) {
 
         <div className="mt-6 grid gap-10 md:grid-cols-2">
           {/* Picture */}
-          <div className={`relative flex aspect-square items-center justify-center rounded-3xl ${product.color}`}>
-            <span className="text-[10rem] leading-none" aria-hidden>{product.emoji}</span>
+          <div className={`relative flex aspect-square items-center justify-center rounded-3xl ${images.length > 1 ? "mb-24" : ""} ${product.color}`}>
+            {images.length > 0 ? (
+              <ProductGallery key={product.id} images={images} name={productLabel(product)} />
+            ) : (
+              <ProductImage product={product} emojiClassName="text-[10rem] leading-none" className="rounded-3xl" />
+            )}
             {product.badge && (
               <span className={`absolute left-5 top-5 rounded-full px-4 py-1.5 text-sm font-semibold text-white ${
                 product.badge === "Sale" ? "bg-rose-500" : "bg-indigo-600"
@@ -103,6 +116,12 @@ async function ProductDetails({ id }: { id: string }) {
             </div>
             <p className="mt-1 text-sm text-gray-500">Inclusive of all taxes</p>
 
+            {variants.length > 1 ? (
+              <VariantPicker variants={variants} current={product} />
+            ) : (
+              variantLabel(product) && <p className="mt-4 text-gray-700">{variantLabel(product)}</p>
+            )}
+
             <StockStatus stock={product.stock} />
 
             {product.description && (
@@ -113,7 +132,7 @@ async function ProductDetails({ id }: { id: string }) {
             )}
 
             <div className="mt-8 space-y-4">
-              <AddToCartButton id={product.id} name={product.name} stock={product.stock} size="lg" />
+              <AddToCartButton key={product.id} id={product.id} name={productLabel(product)} stock={product.stock} size="lg" />
               <Link href="/#products" className="inline-block text-sm font-medium text-gray-600 hover:text-indigo-600">
                 ← Continue shopping
               </Link>
@@ -122,12 +141,18 @@ async function ProductDetails({ id }: { id: string }) {
             <dl className="mt-8 grid grid-cols-2 gap-4 border-t border-gray-200 pt-6 text-sm">
               <div>
                 <dt className="text-gray-500">Delivery</dt>
-                <dd className="font-medium text-gray-900">Free on orders over ₹499</dd>
+                <dd className="font-medium text-gray-900">Free on orders over {formatINR(FREE_DELIVERY_FROM)}</dd>
               </div>
               <div>
                 <dt className="text-gray-500">Returns</dt>
                 <dd className="font-medium text-gray-900">30-day easy returns</dd>
               </div>
+              {product.sku && (
+                <div>
+                  <dt className="text-gray-500">SKU</dt>
+                  <dd className="break-all font-mono text-gray-900">{product.sku}</dd>
+                </div>
+              )}
               {product.barcode && (
                 <div>
                   <dt className="text-gray-500">Product code</dt>
@@ -156,8 +181,9 @@ function StockStatus({ stock }: { stock: number }) {
 
 /** Up to 4 other products from the same category. */
 async function RelatedProducts({ product }: { product: Product }) {
-  const related = (await getProducts({ category: product.category!.id }).catch(() => []))
-    .filter((p) => p.id !== product.id)
+  const others = (await getProducts({ category: product.category!.id }).catch(() => []))
+    .filter((p) => p.id !== product.id && !(p.variantGroup && p.variantGroup === product.variantGroup));
+  const related = groupVariants(others)
     .slice(0, 4);
   if (related.length === 0) return null;
 
@@ -166,7 +192,7 @@ async function RelatedProducts({ product }: { product: Product }) {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <h2 className="text-2xl font-bold text-gray-900">More in {product.category!.name}</h2>
         <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {related.map((p) => <ProductCard key={p.id} product={p} />)}
+          {related.map((s) => <ProductCard key={s.product.id} {...s} />)}
         </div>
       </div>
     </section>

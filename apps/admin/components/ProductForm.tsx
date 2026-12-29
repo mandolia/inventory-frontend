@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { BADGES, PRODUCT_COLORS, formatINR, generateEan13, isColorOfferedFor, type ColorItem, type Product } from "@shopease/shared";
-import { BarcodeSvg, PrintLabelButton } from "@/components/Barcode";
-import ColorPicker from "@/components/ColorPicker";
+import { startTransition, useActionState, useState } from "react";
+import { BADGES, PRODUCT_COLORS, formatINR, isColorOfferedFor, type ColorItem, type Product, type SizeItem } from "@shopease/shared";
+import ProductVariants, { toPayload, toRow } from "@/components/ProductVariants";
+import ProductImages from "@/components/ProductImages";
+import ProductThumb from "@/components/ProductThumb";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import type { FormState } from "@/lib/actions";
@@ -14,11 +15,16 @@ type Option = { id: string; name: string; isActive: boolean; category?: string }
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
-  product?: Product;
+  /** All variants (sizes / colours) of the product when editing. */
+  variants?: Product[];
   categories: Option[];
   subCategories: Option[];
   /** All colours; the form offers the active ones that fit the chosen category and sub-category. */
   colors: ColorItem[];
+  /** All sizes; inactive ones are only offered when the product already uses them. */
+  sizes: SizeItem[];
+  /** Where the browser loads uploaded pictures from. */
+  imageBase: string;
   submitLabel: string;
 };
 
@@ -35,8 +41,10 @@ function Field({ label, name, error, children }: { label: string; name: string; 
   );
 }
 
-export default function ProductForm({ action, product, categories, subCategories, colors, submitLabel }: Props) {
+export default function ProductForm({ action, variants = [], categories, subCategories, colors, sizes, imageBase, submitLabel }: Props) {
   const { m } = useI18n();
+  // Name, category etc. are the same on every variant.
+  const product: Product | undefined = variants[0];
   const t = m.products;
   const [state, formAction, pending] = useActionState(action, {});
   const errors = state.fieldErrors ?? {};
@@ -45,29 +53,43 @@ export default function ProductForm({ action, product, categories, subCategories
   const [name, setName] = useState(product?.name ?? "");
   const [emoji, setEmoji] = useState(product?.emoji ?? "📦");
   const [color, setColor] = useState<string>(product?.color ?? "bg-gray-50");
-  const [price, setPrice] = useState(product?.price?.toString() ?? "");
-  const [costPrice, setCostPrice] = useState(product?.costPrice?.toString() ?? "");
-  const [barcode, setBarcode] = useState(product?.barcode ?? "");
-  const profit = price && costPrice ? Number(price) - Number(costPrice) : null;
+  const [rows, setRows] = useState(() => (variants.length ? variants.map(toRow) : [toRow()]));
+  const [images, setImages] = useState<string[]>(product?.commonImages ?? []);
+  /** Upload rounds still running: saving waits for them. */
+  const [uploads, setUploads] = useState(0);
+  const changeUploads = (change: number) => setUploads((n) => n + change);
+  const mainImage = images[0] ?? rows.find((r) => r.images.length)?.images[0];
+  const removed = variants.filter((v) => !rows.some((r) => r.id === v.id)).map((v) => v.id);
+  const prices = rows.map((r) => Number(r.price)).filter((p) => p > 0);
 
   // The sub-category list follows the chosen category.
   const [categoryId, setCategoryId] = useState(product?.category?.id ?? "");
   const [subCategoryId, setSubCategoryId] = useState(product?.subCategory?.id ?? "");
   const subOptions = subCategories.filter((s) => s.category === categoryId);
 
-  const [productColorId, setProductColorId] = useState(product?.productColor?.id ?? "");
-  // Only those offered for the chosen category / sub-category, and the one the product already has.
+  // Only those offered for the chosen category / sub-category, and the ones the product already has.
   const colorFits = (c: ColorItem, category: string, subCategory: string) =>
-    c.id === product?.productColor?.id || (c.isActive && isColorOfferedFor(c, category, subCategory));
+    variants.some((v) => v.productColor?.id === c.id) || (c.isActive && isColorOfferedFor(c, category, subCategory));
   const colorOptions = colors.filter((c) => colorFits(c, categoryId, subCategoryId));
   function chooseCategory(category: string, subCategory: string) {
     setCategoryId(category);
     setSubCategoryId(subCategory);
-    const current = colors.find((c) => c.id === productColorId);
-    if (current && !colorFits(current, category, subCategory)) setProductColorId("");
+    const fitting = new Set(colors.filter((c) => colorFits(c, category, subCategory)).map((c) => c.id));
+    setRows(rows.map((r) => (fitting.has(r.productColor) ? r : { ...r, productColor: "" })));
   }
+
+  // Submitted by hand: with `action`, React would empty the fields when the server reports a mistake.
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    formData.set("variants", JSON.stringify(rows.map(toPayload)));
+    formData.set("commonImages", JSON.stringify(images));
+    formData.set("removed", JSON.stringify(removed));
+    startTransition(() => formAction(formData));
+  }
+
   return (
-    <form action={formAction} className="grid gap-6 lg:grid-cols-3">
+    <form onSubmit={submit} className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-5 rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200 lg:col-span-2">
         <Field label={m.common.name} name="name" error={errors.name}>
           <input id="name" name="name" required defaultValue={product?.name} onChange={(e) => setName(e.target.value)} className={input} />
@@ -106,47 +128,6 @@ export default function ProductForm({ action, product, categories, subCategories
               {BADGES.map((b) => <option key={b} value={b}>{t.badges[b] ?? b}</option>)}
             </select>
           </Field>
-          <Field label={t.productColour} name="productColor" error={errors.productColor}>
-            <ColorPicker id="productColor" name="productColor" colors={colorOptions} value={productColorId} onChange={setProductColorId} />
-            {colorOptions.length === 0 && (
-              <p className="mt-1 text-xs text-gray-500">
-                {t.noColoursYet} <Link href="/colors" className="text-indigo-600 hover:underline">{t.addColour}</Link>.
-              </p>
-            )}
-          </Field>
-          <Field label={t.price} name="price" error={errors.price}>
-            <input id="price" name="price" type="number" min="0" step="0.01" required defaultValue={product?.price}
-              onChange={(e) => setPrice(e.target.value)} className={input} />
-          </Field>
-          <Field label={t.oldPrice} name="oldPrice" error={errors.oldPrice}>
-            <input id="oldPrice" name="oldPrice" type="number" min="0" step="0.01" defaultValue={product?.oldPrice} className={input} />
-          </Field>
-          <Field label={t.costPrice} name="costPrice" error={errors.costPrice}>
-            <input id="costPrice" name="costPrice" type="number" min="0" step="0.01" value={costPrice}
-              onChange={(e) => setCostPrice(e.target.value)} className={input} />
-            {profit !== null && (
-              <p className={`mt-1 text-xs ${profit < 0 ? "text-rose-600" : "text-emerald-700"}`}>
-                {fmt(profit < 0 ? t.lossPerUnit : t.profitPerUnit, { amount: formatINR(Math.abs(profit)) })}
-                {Number(price) > 0 && fmt(t.margin, { percent: ((profit / Number(price)) * 100).toFixed(1) })}
-              </p>
-            )}
-          </Field>
-          <Field label={product ? t.barcodeLabelEdit : t.barcodeLabelNew} name="barcode" error={errors.barcode}>
-            <div className="mt-1 flex gap-2">
-              <input id="barcode" name="barcode" value={barcode} autoComplete="off" placeholder={product ? t.barcodePlaceholderEdit : t.barcodePlaceholderNew}
-                onChange={(e) => setBarcode(e.target.value.trim())}
-                // Scanners press Enter after the code: don't submit the form.
-                onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-                className={`${input.replace("mt-1 ", "")} font-mono`} />
-              <button type="button" onClick={() => setBarcode(generateEan13())}
-                className="whitespace-nowrap rounded-lg px-3 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-50">
-                {t.generate}
-              </button>
-            </div>
-          </Field>
-          <Field label={t.stock} name="stock" error={errors.stock}>
-            <input id="stock" name="stock" type="number" min="0" step="1" defaultValue={product?.stock ?? 0} className={input} />
-          </Field>
           <Field label={t.emoji} name="emoji" error={errors.emoji}>
             <input id="emoji" name="emoji" defaultValue={product?.emoji ?? "📦"} onChange={(e) => setEmoji(e.target.value)} className={input} />
           </Field>
@@ -169,42 +150,30 @@ export default function ProductForm({ action, product, categories, subCategories
           </div>
         </fieldset>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="isActive" defaultChecked={product?.isActive ?? true} className="h-4 w-4 rounded border-gray-300 text-indigo-600" />
-          {m.common.visibleInStore}
-        </label>
+        <ProductImages id="images" label={m.variants.productImages} hint={m.variants.productImagesHint} images={images} onChange={setImages}
+          onBusy={changeUploads} imageBase={imageBase} error={errors.commonImages} />
+
+        <ProductVariants imageBase={imageBase} onBusy={changeUploads} productName={name} rows={rows} onChange={setRows} colors={colorOptions} sizes={sizes} errors={errors} />
       </div>
 
       <div className="space-y-4">
         <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
           <p className="text-sm font-medium text-gray-500">{m.common.preview}</p>
           <div className="mt-3 overflow-hidden rounded-xl ring-1 ring-gray-200">
-            <div className={`flex h-32 items-center justify-center text-6xl ${color}`}>{emoji}</div>
+            <ProductThumb src={mainImage && `${imageBase}${mainImage}`} emoji={emoji} className={`h-32 text-6xl ${color}`} />
             <div className="p-3">
               <p className="font-semibold">{name || t.productName}</p>
-              <p className="text-sm text-gray-600">{price ? formatINR(Number(price)) : "₹0"}</p>
+              <p className="text-sm text-gray-600">{fmt(new Set(prices).size > 1 ? m.variants.fromPrice : "{price}", { price: formatINR(prices.length ? Math.min(...prices) : 0) })}</p>
             </div>
           </div>
-        </div>
-
-        <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
-          <p className="text-sm font-medium text-gray-500">{t.barcode}</p>
-          {barcode ? (
-            <div className="mt-3 space-y-3">
-              <div className="flex justify-center rounded-lg bg-white ring-1 ring-gray-100"><BarcodeSvg value={barcode} /></div>
-              <PrintLabelButton value={barcode} name={name} price={price ? Number(price) : undefined} />
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-gray-400">{product ? t.barcodeKeep : t.barcodeAuto}</p>
-          )}
         </div>
 
         {state.error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{state.error}</p>}
 
         <div className="flex gap-3">
-          <button type="submit" disabled={pending}
+          <button type="submit" disabled={pending || uploads > 0}
             className="flex-1 rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-            {pending ? m.common.saving : submitLabel}
+            {uploads > 0 ? m.variants.waitForUpload : pending ? m.common.saving : submitLabel}
           </button>
           <Link href="/products" className="rounded-lg px-4 py-2.5 font-medium text-gray-600 ring-1 ring-gray-300 hover:bg-gray-50">
             {m.common.cancel}

@@ -1,42 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { formatINR, roundMoney, type Product } from "@shopease/shared";
-import { MAX_PER_ITEM, clearCart, removeFromCart, setCartQuantity, useCart } from "@/lib/cart";
-import { getProductsByIds } from "@/lib/services/products";
-
-/** Matches the "Free shipping on orders over ₹499" promise on the home page. */
-const FREE_SHIPPING_FROM = 499;
+import { FREE_DELIVERY_FROM, formatINR, productLabel, roundMoney, variantLabel } from "@shopease/shared";
+import ProductImage from "@/components/ProductImage";
+import { MAX_PER_ITEM, clearCart, removeFromCart, setCartQuantity } from "@/lib/cart";
+import { imageUrls } from "@/lib/images";
+import { useCartItems } from "@/lib/useCartItems";
 
 export default function CartView() {
-  const lines = useCart();
-  const idsKey = lines.map((l) => l.id).sort().join(",");
-  // Current product details, keyed by the cart's product ids when they were loaded.
-  const [loaded, setLoaded] = useState<{ key: string; products: Map<string, Product> } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!idsKey) return;
-    let cancelled = false;
-    getProductsByIds(idsKey.split(","))
-      .then((res) => {
-        if (cancelled) return;
-        setLoaded({ key: idsKey, products: new Map(res.data.map((p) => [p.id, p])) });
-        setError(null);
-      })
-      .catch(() => { if (!cancelled) setError("Couldn't load your cart. Please try again."); });
-    return () => { cancelled = true; };
-  }, [idsKey]);
-
-  // Stock may have dropped since the item was added: lower the quantity to what is left.
-  useEffect(() => {
-    if (!loaded) return;
-    for (const line of lines) {
-      const p = loaded.products.get(line.id);
-      if (p && p.stock > 0 && line.quantity > Math.min(p.stock, MAX_PER_ITEM)) setCartQuantity(line.id, Math.min(p.stock, MAX_PER_ITEM));
-    }
-  }, [loaded, lines]);
+  const { lines, loading, error, available, unavailable, itemCount, subtotal, savings, deliveryCharge, total } = useCartItems();
 
   if (lines.length === 0) {
     return (
@@ -52,18 +24,9 @@ export default function CartView() {
   }
 
   if (error) return <p className="rounded-lg bg-rose-50 p-4 text-rose-700">{error}</p>;
-  if (!loaded || loaded.key !== idsKey) return <CartSkeleton rows={lines.length} />;
+  if (loading) return <CartSkeleton rows={lines.length} />;
 
-  const items = lines.map((l) => ({ ...l, product: loaded.products.get(l.id) }));
-  const available = items.filter((i): i is typeof i & { product: Product } => !!i.product && i.product.stock > 0);
-  const unavailable = items.filter((i) => !i.product || i.product.stock === 0);
-
-  const subtotal = roundMoney(available.reduce((sum, i) => sum + i.product.price * i.quantity, 0));
-  const savings = roundMoney(
-    available.reduce((sum, i) => sum + Math.max(0, (i.product.oldPrice ?? i.product.price) - i.product.price) * i.quantity, 0),
-  );
-  const itemCount = available.reduce((sum, i) => sum + i.quantity, 0);
-  const toFreeShipping = roundMoney(FREE_SHIPPING_FROM - subtotal);
+  const toFreeDelivery = deliveryCharge > 0 ? roundMoney(FREE_DELIVERY_FROM - subtotal) : 0;
 
   return (
     <div className="grid gap-8 lg:grid-cols-3">
@@ -73,13 +36,19 @@ export default function CartView() {
             const max = Math.min(p.stock, MAX_PER_ITEM);
             return (
               <li key={p.id} className="flex gap-4 p-4 sm:p-5">
-                <Link href={`/products/${p.id}`} className={`flex h-24 w-24 shrink-0 items-center justify-center rounded-xl text-5xl ${p.color}`} aria-hidden tabIndex={-1}>
-                  {p.emoji}
+                <Link href={`/products/${p.id}`} className={`flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl ${p.color}`} aria-hidden tabIndex={-1}>
+                  <ProductImage product={p} src={imageUrls(p)[0]} emojiClassName="text-5xl" />
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <div className="flex justify-between gap-4">
                     <div className="min-w-0">
                       <Link href={`/products/${p.id}`} className="font-semibold text-gray-900 hover:text-indigo-600">{p.name}</Link>
+                      {variantLabel(p) && (
+                        <p className="flex items-center gap-1.5 text-sm text-gray-700">
+                          {p.productColor && <span className="h-3 w-3 rounded-full ring-1 ring-gray-300" style={{ backgroundColor: p.productColor.code }} aria-hidden />}
+                          {variantLabel(p)}
+                        </p>
+                      )}
                       <p className="text-sm text-gray-500">{[p.category?.name, p.subCategory?.name].filter(Boolean).join(" · ")}</p>
                     </div>
                     <p className="text-right font-semibold tabular-nums">{formatINR(roundMoney(p.price * quantity))}</p>
@@ -92,11 +61,11 @@ export default function CartView() {
 
                   <div className="mt-auto flex items-center justify-between pt-3">
                     <div className="flex items-center rounded-lg ring-1 ring-gray-300">
-                      <button type="button" onClick={() => setCartQuantity(p.id, quantity - 1)} aria-label={`One less ${p.name}`}
+                      <button type="button" onClick={() => setCartQuantity(p.id, quantity - 1)} aria-label={`One less ${productLabel(p)}`}
                         className="h-9 w-9 text-lg">−</button>
                       <span className="w-9 text-center font-medium tabular-nums">{quantity}</span>
                       <button type="button" onClick={() => setCartQuantity(p.id, Math.min(max, quantity + 1))} disabled={quantity >= max}
-                        aria-label={`One more ${p.name}`} className="h-9 w-9 text-lg disabled:text-gray-300">+</button>
+                        aria-label={`One more ${productLabel(p)}`} className="h-9 w-9 text-lg disabled:text-gray-300">+</button>
                     </div>
                     <button type="button" onClick={() => removeFromCart(p.id)} className="text-sm font-medium text-rose-600 hover:underline">
                       Remove
@@ -116,7 +85,7 @@ export default function CartView() {
             <ul className="mt-2 space-y-1 text-sm">
               {unavailable.map((i) => (
                 <li key={i.id} className="flex items-center justify-between gap-3">
-                  <span className="text-amber-900">{i.product?.name ?? "Removed product"}{i.product && " (out of stock)"}</span>
+                  <span className="text-amber-900">{i.product ? productLabel(i.product) : "Removed product"}{i.product && " (out of stock)"}</span>
                   <button type="button" onClick={() => removeFromCart(i.id)} className="font-medium text-amber-800 hover:underline">Remove</button>
                 </li>
               ))}
@@ -142,17 +111,20 @@ export default function CartView() {
           )}
           <div className="flex justify-between">
             <dt className="text-gray-600">Delivery</dt>
-            <dd>{toFreeShipping <= 0 ? <span className="font-medium text-emerald-700">Free</span> : "Calculated at checkout"}</dd>
+            <dd className="tabular-nums">{deliveryCharge === 0 ? <span className="font-medium text-emerald-700">Free</span> : formatINR(deliveryCharge)}</dd>
           </div>
           <div className="flex justify-between border-t border-gray-200 pt-3 text-base font-bold">
-            <dt>Total</dt><dd className="tabular-nums">{formatINR(subtotal)}</dd>
+            <dt>Total</dt><dd className="tabular-nums">{formatINR(total)}</dd>
           </div>
           <p className="text-xs text-gray-500">Inclusive of all taxes</p>
         </dl>
-        {toFreeShipping > 0 && subtotal > 0 && (
+        {toFreeDelivery > 0 && (
           <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-700">
-            Add {formatINR(toFreeShipping)} more for free delivery.
+            Add {formatINR(toFreeDelivery)} more for free delivery.
           </p>
+        )}
+        {available.length > 0 && (
+          <Link href="/checkout" className="block rounded-lg bg-indigo-600 px-4 py-3 text-center font-semibold text-white hover:bg-indigo-700">Checkout</Link>
         )}
       </aside>
     </div>

@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { formatINR } from "@shopease/shared";
+import { formatINR, productImages, productLabel } from "@shopease/shared";
 import { getI18n } from "@/i18n/server";
 import { fmt } from "@/i18n/config";
 import AddToBillButton from "@/components/AddToBillButton";
 import DeleteButton from "@/components/DeleteButton";
 import ListFilters from "@/components/ListFilters";
 import Pagination from "@/components/Pagination";
+import ProductThumb from "@/components/ProductThumb";
 import StatusToggle from "@/components/StatusToggle";
 import { deleteProduct, setProductStatus } from "@/lib/actions";
 import { pageParams, param, redirectIfPastEnd, serial } from "@/lib/listParams";
-import { getCategoryOptions } from "@/lib/services/categories";
+import { getCategoryOptions, imageUrl } from "@/lib/services/categories";
 import { getProductsPage } from "@/lib/services/products";
 
 export default async function ProductsPage({ searchParams }: PageProps<"/products">) {
@@ -77,16 +78,18 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                 <td className="px-4 py-3 text-right tabular-nums text-gray-400">{serial(meta, i)}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <span className={`flex h-10 w-10 items-center justify-center rounded-lg text-xl ${p.color}`}>{p.emoji}</span>
+                    <ProductThumb src={imageUrl(productImages(p)[0])} emoji={p.emoji} className={`h-10 w-10 rounded-lg text-xl ${p.color}`} />
                     <div>
                       <p className="font-medium">{p.name}</p>
                       {p.badge && <p className="text-xs text-gray-500">{t.badges[p.badge] ?? p.badge}</p>}
+                      {p.size && <p className="text-xs text-gray-500">{fmt(t.sizeOf, { name: p.size.name })}</p>}
                       {p.productColor && (
                         <p className="flex items-center gap-1.5 text-xs text-gray-500">
                           <span className="h-3 w-3 rounded-full ring-1 ring-gray-300" style={{ backgroundColor: p.productColor.code }} aria-hidden />
                           {p.productColor.title} <span className="font-mono">{p.productColor.code}</span>
                         </p>
                       )}
+                      {p.sku && <p className="font-mono text-xs text-gray-500">{p.sku}</p>}
                       {p.barcode && <p className="font-mono text-xs text-gray-400">{p.barcode}</p>}
                     </div>
                   </div>
@@ -105,7 +108,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                 </td>
                 <td className="px-4 py-3">
                   <StatusToggle
-                    label={p.name}
+                    label={productLabel(p)}
                     isActive={p.isActive}
                     action={setProductStatus.bind(null, p.id)}
                     hiddenReason={
@@ -118,11 +121,11 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                   />
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <AddToBillButton id={p.id} name={p.name} stock={p.stock} />
+                  <AddToBillButton id={p.id} name={productLabel(p)} stock={p.stock} />
                   <Link href={`/products/${p.id}/edit`} className="rounded-md px-2 py-1 font-medium text-indigo-600 hover:bg-indigo-50">
                     {m.common.edit}
                   </Link>
-                  <DeleteButton name={p.name} action={deleteProduct.bind(null, p.id)} />
+                  <DeleteButton name={productLabel(p)} action={deleteProduct.bind(null, p.id)} />
                 </td>
               </tr>
             ))}

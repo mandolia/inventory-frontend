@@ -1,6 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { MAX_PER_ITEM } from "@shopease/shared";
+
+export { MAX_PER_ITEM };
 
 /** One cart line. Prices are not stored: the cart page always loads current ones from the API. */
 export type CartLine = { id: string; quantity: number };
@@ -8,8 +11,6 @@ export type CartLine = { id: string; quantity: number };
 const KEY = "shopease-cart-v1";
 const EVENT = "shopease-cart-change";
 const EMPTY: CartLine[] = [];
-/** Most of one product a customer can put in the cart (also capped by stock). */
-export const MAX_PER_ITEM = 20;
 
 // Parsed value is cached so useSyncExternalStore sees the same array until the data changes.
 let cachedRaw: string | null = null;

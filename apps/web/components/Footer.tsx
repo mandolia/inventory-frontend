@@ -37,6 +37,8 @@ export default async function Footer() {
         <div>
           <h4 className="font-semibold text-white">Account</h4>
           <ul className="mt-3 space-y-2 text-sm">
+            <li><Link href="/account" className="hover:text-white">My Account</Link></li>
+            <li><Link href="/account/orders" className="hover:text-white">My Orders</Link></li>
             <li><Link href="/login" className="hover:text-white">Login</Link></li>
             <li><Link href="/signup" className="hover:text-white">Sign Up</Link></li>
             <li><Link href="/forgot-password" className="hover:text-white">Forgot Password</Link></li>

@@ -17,6 +17,8 @@ export const settings = {
   gstHint: "15 characters, e.g. 27ABCDE1234F1Z5. Leave blank if not registered.",
   taxRate: "GST rate included in prices (%)",
   taxRateHint: "Shown on bills as CGST + SGST. 0 hides the tax lines.",
+  deliveryCharge: "Delivery charge for online orders (₹)",
+  deliveryChargeHint: "Added to orders below {amount}. 0 means always free.",
   billFooter: "Bill footer",
   headerPreview: "Bill header preview",
   storeNamePlaceholder: "Store name",

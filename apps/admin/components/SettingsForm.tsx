@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { IMAGE_MAX_BYTES, IMAGE_MIME_TYPES, type StoreSettings } from "@shopease/shared";
+import { FREE_DELIVERY_FROM, IMAGE_MAX_BYTES, IMAGE_MIME_TYPES, formatINR, type StoreSettings } from "@shopease/shared";
+import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import { saveSettings } from "@/lib/actions";
 
@@ -91,6 +92,9 @@ export default function SettingsForm({ settings, logoSrc }: { settings: StoreSet
             <input id="taxRate" name="taxRate" type="number" min={0} max={28} step="0.01" defaultValue={settings.taxRate} className={input} />
           </Field>
         </div>
+        <Field label={t.deliveryCharge} name="deliveryCharge" error={errors.deliveryCharge} hint={fmt(t.deliveryChargeHint, { amount: formatINR(FREE_DELIVERY_FROM) })}>
+          <input id="deliveryCharge" name="deliveryCharge" type="number" min={0} step="0.01" defaultValue={settings.deliveryCharge ?? 0} className={input} />
+        </Field>
         <Field label={t.billFooter} name="billFooter" error={errors.billFooter}>
           <input id="billFooter" name="billFooter" maxLength={200} defaultValue={settings.billFooter} className={input} />
         </Field>

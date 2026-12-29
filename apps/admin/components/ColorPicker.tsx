@@ -7,12 +7,12 @@ import { useI18n } from "@/i18n/client";
 type Props = {
   /** Id of the button, for its label. */
   id: string;
-  /** Form field that carries the chosen colour's id. */
-  name: string;
   /** Sorted by type and group: a heading is shown whenever it changes. */
   colors: ColorItem[];
   value: string;
   onChange: (id: string) => void;
+  /** Shown while nothing is chosen. */
+  placeholder?: string;
 };
 
 const headingOf = (c: ColorItem) => (c.group ? `${c.type} · ${c.group}` : c.type);
@@ -22,7 +22,7 @@ function Swatch({ code }: { code?: string }) {
 }
 
 /** Searchable dropdown that shows every colour next to its name and code (a <select> cannot). */
-export default function ColorPicker({ id, name, colors, value, onChange }: Props) {
+export default function ColorPicker({ id, colors, value, onChange, placeholder }: Props) {
   const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -70,11 +70,10 @@ export default function ColorPicker({ id, name, colors, value, onChange }: Props
 
   return (
     <div className="relative mt-1" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
-      <input type="hidden" name={name} value={value} />
-      <button ref={button} id={id} type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? close() : show())}
+      <button ref={button} id={id} type="button" data-value={value} aria-haspopup="listbox" aria-expanded={open} onClick={() => (open ? close() : show())}
         className="flex w-full items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-left text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
         <Swatch code={chosen?.code} />
-        <span className="flex-1 truncate">{chosen ? chosen.title : m.common.none}</span>
+        <span className="flex-1 truncate">{chosen ? chosen.title : (placeholder ?? m.common.none)}</span>
         {chosen && <span className="font-mono text-xs text-gray-500">{chosen.code}</span>}
         <span aria-hidden className="text-gray-500">▾</span>
       </button>

@@ -18,6 +18,8 @@ export const settings: typeof en = {
   gstHint: "15 अक्षर, जैसे 27ABCDE1234F1Z5. पंजीकृत नहीं हैं तो खाली छोड़ें।",
   taxRate: "कीमतों में शामिल GST दर (%)",
   taxRateHint: "बिल पर CGST + SGST के रूप में दिखती है। 0 रखने पर टैक्स की पंक्तियाँ नहीं दिखेंगी।",
+  deliveryCharge: "ऑनलाइन ऑर्डर का डिलीवरी शुल्क (₹)",
+  deliveryChargeHint: "{amount} से कम के ऑर्डर में जुड़ता है। 0 रखने पर हमेशा मुफ़्त।",
   billFooter: "बिल का फ़ुटर",
   headerPreview: "बिल हेडर का पूर्वावलोकन",
   storeNamePlaceholder: "स्टोर का नाम",

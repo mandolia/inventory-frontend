@@ -1,19 +1,21 @@
 import Link from "next/link";
-import { formatINR } from "@shopease/shared";
+import { formatINR, productLabel } from "@shopease/shared";
 import Thumb from "@/components/Thumb";
 import { fmt } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { getAllCategories, imageUrl } from "@/lib/services/categories";
+import { getOrdersPage } from "@/lib/services/orders";
 import { getAllProducts } from "@/lib/services/products";
 import { getSales, startOfToday } from "@/lib/services/sales";
 
 export default async function DashboardPage() {
   const { m } = await getI18n();
   const t = m.dashboard;
-  const [products, categories, todaySales] = await Promise.all([
+  const [products, categories, todaySales, newOrders] = await Promise.all([
     getAllProducts(),
     getAllCategories(),
     getSales({ from: startOfToday() }),
+    getOrdersPage({ page: 1, limit: 1, status: "Placed" }),
   ]);
   const todayRevenue = todaySales.reduce((sum, s) => sum + s.total, 0);
   const subCategoryTotal = categories.reduce((sum, c) => sum + (c.subCategoryCount ?? 0), 0);
@@ -28,6 +30,7 @@ export default async function DashboardPage() {
   const stats = [
     { label: t.todaysSales, value: formatINR(todayRevenue), href: "/sales?range=today" },
     { label: t.billsToday, value: todaySales.length, href: "/sales?range=today" },
+    { label: t.newOrders, value: newOrders.meta.total, href: "/orders?status=Placed" },
     { label: t.totalProducts, value: products.length },
     { label: t.activeProducts, value: active },
     { label: t.outOfStock, value: outOfStock },
@@ -132,7 +135,7 @@ export default async function DashboardPage() {
             <ul className="mt-4 divide-y divide-gray-100">
               {lowStock.map((p) => (
                 <li key={p.id} className="flex items-center justify-between py-2 text-sm">
-                  <span>{p.emoji} {p.name}</span>
+                  <span>{p.emoji} {productLabel(p)}</span>
                   <Link href={`/products/${p.id}/edit`} className="font-medium text-amber-600 hover:underline">
                     {fmt(t.left, { count: p.stock })}
                   </Link>

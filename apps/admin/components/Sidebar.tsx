@@ -12,11 +12,14 @@ const links: { href: string; label: keyof Messages["nav"]; icon: string }[] = [
   { href: "/", label: "dashboard", icon: "📊" },
   { href: "/pos", label: "pos", icon: "🧾" },
   { href: "/sales", label: "sales", icon: "💰" },
+  { href: "/orders", label: "orders", icon: "🛒" },
+  { href: "/customers", label: "customers", icon: "👥" },
   { href: "/products", label: "products", icon: "📦" },
   { href: "/products/new", label: "addProduct", icon: "➕" },
   { href: "/categories", label: "categories", icon: "🗂️" },
   { href: "/subcategories", label: "subCategories", icon: "🏷️" },
   { href: "/colors", label: "colors", icon: "🎨" },
+  { href: "/sizes", label: "sizes", icon: "📏" },
   { href: "/settings", label: "settings", icon: "⚙️" },
 ];
 

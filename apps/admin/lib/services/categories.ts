@@ -6,10 +6,15 @@ import { getAllSubCategories } from "./subcategories";
 const categoryPath = (id: string) => `/api/categories/${encodeURIComponent(id)}`;
 const multipart = { headers: { "Content-Type": "multipart/form-data" } };
 
+/** Where the browser loads images from; put in front of an image's path. */
+export function imageBase() {
+  // PUBLIC_API_URL: where the browser reaches the API (differs from API_URL inside Docker).
+  return process.env.PUBLIC_API_URL ?? BASE_URL;
+}
+
 /** Absolute URL of an image stored on the API (e.g. "/uploads/categories/x.png"), or undefined. */
 export function imageUrl(path?: string) {
-  // PUBLIC_API_URL: where the browser reaches the API (differs from API_URL inside Docker).
-  return path ? `${process.env.PUBLIC_API_URL ?? BASE_URL}${path}` : undefined;
+  return path ? `${imageBase()}${path}` : undefined;
 }
 
 /** GET /api/categories?all=true — includes inactive categories, with subCategoryCount. */

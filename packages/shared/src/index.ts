@@ -45,6 +45,15 @@ export const productInputSchema = z.object({
     .max(48, "Barcode must be at most 48 characters")
     .regex(/^[A-Za-z0-9\-.]+$/, "Barcode may only contain letters, digits, '-' and '.'")
     .optional(),
+  /** Stock-keeping code of the shop, e.g. "REDOXI-500GM-BAYCORAL". Unique; generated when left out. */
+  sku: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(2, "SKU must be at least 2 characters")
+    .max(40, "SKU must be at most 40 characters")
+    .regex(/^[A-Z0-9\-._/]+$/, "SKU may only contain letters, digits, '-', '.', '_' and '/'")
+    .optional(),
   stock: z.coerce.number().int().min(0).default(0),
   rating: z.coerce.number().min(0).max(5).default(0),
   reviews: z.coerce.number().int().min(0).default(0),
@@ -52,11 +61,91 @@ export const productInputSchema = z.object({
   color: z.enum(PRODUCT_COLORS).default("bg-gray-50"),
   /** Id of a colour from the Colours module (optional): the colour of the product itself. */
   productColor: objectIdSchema.optional(),
+  /** Id of a size from the Sizes module (optional). */
+  size: objectIdSchema.optional(),
   badge: z.enum(BADGES).optional(),
   isActive: z.boolean().default(true),
 });
 
 export type ProductInput = z.infer<typeof productInputSchema>;
+
+/* ---------- Product variants ---------- */
+
+/** What differs between the variants (size / colour) of one product. Everything else is shared. */
+const VARIANT_FIELDS = {
+  size: true,
+  productColor: true,
+  price: true,
+  oldPrice: true,
+  costPrice: true,
+  sku: true,
+  barcode: true,
+  stock: true,
+  isActive: true,
+} as const;
+
+export const MAX_VARIANTS = 500;
+
+/** Most pictures one variant, or the product as a whole, can have. */
+export const MAX_PRODUCT_IMAGES = 8;
+
+/** Pictures uploaded with POST /api/products/images, main one first. Left out: unchanged. */
+const productImagesSchema = z
+  .array(z.string().regex(/^\/uploads\/products\/[\w-]+\.(jpg|png|webp|gif)$/, "Invalid image"))
+  .max(MAX_PRODUCT_IMAGES, `At most ${MAX_PRODUCT_IMAGES} images`)
+  .transform((paths) => [...new Set(paths)])
+  .optional();
+
+export const productVariantSchema = productInputSchema.pick(VARIANT_FIELDS).extend({
+  /** Set for a variant that already exists. */
+  id: objectIdSchema.optional(),
+  /** Stock when the form was opened. While `stock` equals it, sales made in the meantime are not overwritten. */
+  stockWas: z.number().int().optional(),
+  /** Pictures of this size / colour only. */
+  images: productImagesSchema,
+});
+export type ProductVariantInput = z.infer<typeof productVariantSchema>;
+
+/**
+ * Body of POST /api/products/group and PUT /api/products/:id/group: a product with all its variants.
+ * Each variant is stored as a product of its own (own price, stock, SKU and barcode), linked by `variantGroup`.
+ */
+export const productGroupSchema = productInputSchema
+  .omit(VARIANT_FIELDS)
+  .extend({
+    variants: z.array(productVariantSchema).min(1, "Add at least one variant").max(MAX_VARIANTS, `At most ${MAX_VARIANTS} variants`),
+    /** Pictures of the product, for every variant without pictures of its own. */
+    commonImages: productImagesSchema,
+    /** Ids of existing variants to delete. */
+    removed: z.array(objectIdSchema).default([]),
+  })
+  .superRefine(({ variants }, ctx) => {
+    const seen = new Set<string>();
+    variants.forEach(({ size, productColor }, i) => {
+      const key = `${size ?? ""}/${productColor ?? ""}`;
+      if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["variants", i, "size"], message: "This size and colour is already in the list" });
+      seen.add(key);
+    });
+  });
+export type ProductGroupInput = z.infer<typeof productGroupSchema>;
+
+/** "500 gm, Bay Coral", or "" for a product without size and colour. */
+export function variantLabel(product: Pick<Product, "size" | "productColor">): string {
+  return [product.size?.name, product.productColor?.title].filter(Boolean).join(", ");
+}
+
+/** Name with size and colour, e.g. "Red Oxide, 500 gm, Bay Coral". */
+export function productLabel(product: Pick<Product, "name" | "size" | "productColor">): string {
+  return [product.name, variantLabel(product)].filter(Boolean).join(", ");
+}
+
+/** Emoji of products for which none was chosen: they show the default picture instead. */
+export const DEFAULT_EMOJI = "📦";
+
+/** Paths of the pictures to show: the variant's own, or else those of the whole product. */
+export function productImages(product: Pick<Product, "images" | "commonImages">): string[] {
+  return product.images?.length ? product.images : (product.commonImages ?? []);
+}
 
 /** A category or sub-category as embedded in other API responses. */
 export type CategoryRef = { id: string; name: string; slug: string; isActive?: boolean };
@@ -66,11 +155,18 @@ export const statusInputSchema = z.object({ isActive: z.boolean() });
 export type StatusInput = z.infer<typeof statusInputSchema>;
 
 /** A product as returned by the API, with its category and sub-category summarised. */
-export type Product = Omit<ProductInput, "category" | "subCategory" | "productColor"> & {
+export type Product = Omit<ProductInput, "category" | "subCategory" | "productColor" | "size"> & {
   id: string;
   category: CategoryRef | null;
   subCategory?: CategoryRef | null;
   productColor?: ColorRef | null;
+  size?: SizeRef | null;
+  /** Paths of pictures of this variant only, e.g. "/uploads/products/x.jpg". See productImages. */
+  images?: string[];
+  /** Paths of pictures shared by all variants. */
+  commonImages?: string[];
+  /** Shared by all variants of one product. */
+  variantGroup?: string;
   /**
    * True when the product is shown in the store: the product, its category and its
    * sub-category (if any) are all active. `isActive` is the product's own switch.
@@ -210,6 +306,27 @@ export function isColorOfferedFor(color: ColorItem, categoryId: string, subCateg
 /** A colour type and how many colours it has (in the requested category / sub-category, if any). */
 export type ColorTypeSummary = { type: string; count: number };
 
+/* ---------- Sizes ---------- */
+
+/** Validation for creating / updating a size, e.g. "500 gm", "1 L" or "XL". */
+export const sizeInputSchema = z.object({
+  name: z.string({ error: "Size is required" }).trim().min(1, "Size is required").max(40, "Size must be at most 40 characters"),
+  isActive: z.boolean().default(true),
+});
+export type SizeInput = z.infer<typeof sizeInputSchema>;
+
+/** A size as embedded in products. */
+export type SizeRef = { id: string; name: string };
+
+/** A size as returned by the API. */
+export type SizeItem = SizeInput & {
+  id: string;
+  /** Number of products using this size (included in list responses). */
+  productCount?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /** Image upload rules shared by the API and the admin form. */
 export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
@@ -278,6 +395,8 @@ export const settingsInputSchema = z.object({
     .default(""),
   /** GST % included in selling prices; shown as CGST + SGST on bills. 0 hides the tax lines. */
   taxRate: z.coerce.number().min(0).max(28, "GST rate cannot be more than 28%").default(0),
+  /** Added to online orders below FREE_DELIVERY_FROM. */
+  deliveryCharge: z.coerce.number().min(0, "Delivery charge cannot be negative").max(10000).default(0),
   /** Printed at the bottom of every bill. */
   billFooter: z.string().trim().max(200).optional().default("Thank you for shopping with us!"),
 });
@@ -384,3 +503,175 @@ export type PaginationMeta = {
 
 /** A page of items plus its pagination details. */
 export type Paginated<T> = { items: T[]; meta: PaginationMeta };
+
+/* ---------- Customer accounts (store) ---------- */
+
+export const PASSWORD_MIN = 8;
+
+const accountEmail = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address"));
+const newPassword = z
+  .string()
+  .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`)
+  .max(128, "Password must be at most 128 characters");
+
+/** Body of POST /api/auth/signup. */
+export const signupSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
+  email: accountEmail,
+  password: newPassword,
+});
+export type SignupInput = z.infer<typeof signupSchema>;
+
+/** Body of POST /api/auth/login. */
+export const customerLoginSchema = z.object({
+  email: accountEmail,
+  password: z.string().min(1, "Enter your password").max(128, "Password must be at most 128 characters"),
+});
+export type CustomerLoginInput = z.infer<typeof customerLoginSchema>;
+
+/** Body of POST /api/auth/forgot-password. */
+export const forgotPasswordSchema = z.object({ email: accountEmail });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+
+/** Body of POST /api/auth/reset-password. `token` comes from the emailed link. */
+export const resetPasswordSchema = z.object({
+  token: z.string().regex(/^[a-f\d]{64}$/, "This reset link is not valid"),
+  password: newPassword,
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/** A customer as returned to themselves. */
+export type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  /** Path of the profile picture on the API. */
+  image?: string;
+};
+
+/** Validation for the profile form. The picture is sent as a separate file field. */
+export const profileInputSchema = z.object({ name: signupSchema.shape.name });
+
+/** A customer in the admin's list. */
+export type CustomerItem = Customer & { isActive: boolean; createdAt: string; lastLoginAt?: string; orderCount: number };
+
+/** GET /api/admin/customers/:id */
+export type CustomerDetails = CustomerItem & { addresses: Address[] };
+
+/** Returned by signup and login. */
+export type CustomerSession = { token: string; expiresIn: number; customer: Customer };
+
+/* ---------- Delivery addresses ---------- */
+
+export const MAX_ADDRESSES = 10;
+
+export const INDIAN_STATES = [
+  "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir",
+  "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
+  "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+  "Uttar Pradesh", "Uttarakhand", "West Bengal",
+] as const;
+
+export const ADDRESS_LABELS = ["Home", "Work", "Other"] as const;
+
+/** Validation for a delivery address. */
+export const addressInputSchema = z.object({
+  label: z.enum(ADDRESS_LABELS).default("Home"),
+  fullName: z.string().trim().min(2, "Enter the name of the person receiving the order").max(80),
+  /** Stored as 10 digits; "+91 98765 43210" and "098765-43210" are accepted. */
+  phone: z
+    .string()
+    .transform((v) => v.replace(/[\s\-()]/g, "").replace(/^(\+91|91(?=\d{10}$)|0)/, ""))
+    .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number")),
+  line1: z.string().trim().min(3, "Enter the house number and street").max(160),
+  line2: z.string().trim().max(160).default(""),
+  city: z.string().trim().min(2, "Enter the city").max(80),
+  state: z.enum(INDIAN_STATES, { error: "Choose the state" }),
+  pincode: z.string().trim().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit PIN code"),
+  isDefault: z.boolean().default(false),
+});
+export type AddressInput = z.infer<typeof addressInputSchema>;
+export type Address = AddressInput & { id: string };
+
+/** The address in lines, as written on a parcel (without name and phone). */
+export function addressLines(a: Pick<Address, "line1" | "line2" | "city" | "state" | "pincode">): string[] {
+  return [a.line1, a.line2, `${a.city}, ${a.state} ${a.pincode}`].filter(Boolean);
+}
+
+/* ---------- Online orders ---------- */
+
+/** Most of one product a customer can order at once (also capped by stock). */
+export const MAX_PER_ITEM = 20;
+
+/** Orders of this amount or more are delivered free. */
+export const FREE_DELIVERY_FROM = 499;
+
+/** Delivery charge for an order; `charge` is the one from the store settings. */
+export function deliveryChargeFor(subtotal: number, charge: number): number {
+  return subtotal >= FREE_DELIVERY_FROM ? 0 : charge;
+}
+
+export const ORDER_STATUSES = ["Placed", "Confirmed", "Shipped", "Delivered", "Cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** What an admin can change an order to, by its current status. Cancelling puts the items back in stock. */
+export const NEXT_ORDER_STATUSES: Record<OrderStatus, readonly OrderStatus[]> = {
+  Placed: ["Confirmed", "Cancelled"],
+  Confirmed: ["Shipped", "Cancelled"],
+  Shipped: ["Delivered", "Cancelled"],
+  Delivered: [],
+  Cancelled: [],
+};
+
+/** Customers can cancel until the order is shipped. */
+export const CUSTOMER_CAN_CANCEL: readonly OrderStatus[] = ["Placed", "Confirmed"];
+
+export const orderStatusSchema = z.object({ status: z.enum(ORDER_STATUSES) });
+export type OrderStatusInput = z.infer<typeof orderStatusSchema>;
+
+/** Body of POST /api/orders. Prices are taken from the database, never from the client. */
+export const orderInputSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        product: objectIdSchema,
+        quantity: z.number().int().min(1).max(MAX_PER_ITEM, `At most ${MAX_PER_ITEM} of one product`),
+      }),
+    )
+    .min(1, "Your cart is empty")
+    .max(100, "Too many different products in one order"),
+  /** Id of one of the customer's addresses. */
+  address: objectIdSchema,
+  /** Total shown to the customer: the order is refused if prices changed meanwhile. */
+  expectedTotal: z.number().min(0),
+  /** Random id made by the client; sending the same order again returns the first one instead of a second order. */
+  requestId: z.string().regex(/^[\w-]{16,64}$/),
+});
+export type OrderInput = z.infer<typeof orderInputSchema>;
+
+export type OrderItem = SaleItem & {
+  /** Current picture of the product, if it still exists. */
+  image?: string;
+  emoji?: string;
+};
+
+export type Order = {
+  id: string;
+  orderNumber: string;
+  items: OrderItem[];
+  subtotal: number;
+  deliveryCharge: number;
+  total: number;
+  taxRate: number;
+  /** GST included in `total`. */
+  taxAmount: number;
+  paymentMethod: "Cash on delivery";
+  status: OrderStatus;
+  /** Copy of the address at the time of ordering. */
+  address: Omit<Address, "id" | "isDefault">;
+  history: { status: OrderStatus; at: string; by: "customer" | "admin" }[];
+  createdAt: string;
+  /** Only for admins. */
+  customer?: { id: string; name: string; email: string } | null;
+};

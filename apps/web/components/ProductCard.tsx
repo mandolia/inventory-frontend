@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { formatINR, type Product } from "@shopease/shared";
+import { formatINR } from "@shopease/shared";
 import AddToCartButton from "@/components/AddToCartButton";
+import ProductImage from "@/components/ProductImage";
+import type { ProductSummary } from "@/lib/variants";
 
-export default function ProductCard({ product }: { product: Product }) {
+export default function ProductCard({ product, image, variantCount, priceVaries }: ProductSummary) {
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-      <Link href={`/products/${product.id}`} tabIndex={-1} aria-hidden className={`relative flex h-48 items-center justify-center ${product.color}`}>
-        <span className="text-7xl transition group-hover:scale-110" aria-hidden>
-          {product.emoji}
-        </span>
+      <Link href={`/products/${product.id}`} tabIndex={-1} aria-hidden className={`relative flex h-48 items-center justify-center overflow-hidden ${product.color}`}>
+        <ProductImage product={product} src={image} emojiClassName="text-7xl" className="transition group-hover:scale-110" />
         {product.badge && (
           <span
             className={`absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-semibold text-white ${
@@ -35,6 +35,7 @@ export default function ProductCard({ product }: { product: Product }) {
         </p>
         <div className="mt-auto flex items-center justify-between pt-4">
           <div>
+            {priceVaries && <span className="mr-1 text-sm text-gray-500">From</span>}
             <span className="text-lg font-bold text-gray-900">{formatINR(product.price)}</span>
             {product.oldPrice != null && (
               <span className="ml-2 text-sm text-gray-400 line-through">
@@ -42,7 +43,14 @@ export default function ProductCard({ product }: { product: Product }) {
               </span>
             )}
           </div>
-          <AddToCartButton id={product.id} name={product.name} stock={product.stock} />
+          {variantCount > 1 ? (
+            <Link href={`/products/${product.id}`} aria-label={`Choose options for ${product.name}`}
+              className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700">
+              Choose options
+            </Link>
+          ) : (
+            <AddToCartButton id={product.id} name={product.name} stock={product.stock} />
+          )}
         </div>
       </div>
     </div>

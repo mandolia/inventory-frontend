@@ -13,6 +13,7 @@ const FALLBACK: StoreSettings = {
   email: "",
   gstNumber: "",
   taxRate: 0,
+  deliveryCharge: 0,
   billFooter: "",
 };
 

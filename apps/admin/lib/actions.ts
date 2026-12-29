@@ -10,14 +10,17 @@ import {
   colorImportSchema,
   colorInputSchema,
   colorTypeSchema,
-  productInputSchema,
+  productGroupSchema,
   saleInputSchema,
   settingsInputSchema,
+  sizeInputSchema,
   subCategoryInputSchema,
   type ColorBulkDelete,
   type ColorInput,
-  type ProductInput,
+  type OrderStatus,
+  type ProductGroupInput,
   type SaleInput,
+  type SizeInput,
 } from "@shopease/shared";
 import { fmt } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
@@ -26,9 +29,12 @@ import { COLOR_FILE_MAX_BYTES, parseColorWorkbook } from "./colorExcel";
 import * as authService from "./services/auth";
 import * as categoryService from "./services/categories";
 import * as colorService from "./services/colors";
+import * as customerService from "./services/customers";
+import * as orderService from "./services/orders";
 import * as productService from "./services/products";
 import * as saleService from "./services/sales";
 import * as settingsService from "./services/settings";
+import * as sizeService from "./services/sizes";
 import * as subCategoryService from "./services/subcategories";
 import { SESSION_COOKIE } from "./session-cookie";
 
@@ -69,14 +75,29 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
 
 /* ---------- Products ---------- */
 
+/** Reads a JSON form field; anything unreadable fails the validation that follows. */
+function jsonField(formData: FormData, key: string): unknown {
+  try {
+    return JSON.parse(String(formData.get(key) ?? ""));
+  } catch {
+    return undefined;
+  }
+}
+
 function formToProduct(formData: FormData) {
   const raw: Record<string, unknown> = {};
-  for (const key of ["name", "description", "category", "subCategory", "price", "oldPrice", "costPrice", "barcode", "stock", "rating", "reviews", "emoji", "color", "productColor", "badge"]) {
+  for (const key of ["name", "description", "category", "subCategory", "rating", "reviews", "emoji", "color", "badge"]) {
     const value = String(formData.get(key) ?? "").trim();
     if (value !== "") raw[key] = value; // empty optional fields are left out
   }
-  raw.isActive = formData.get("isActive") === "on";
-  return productInputSchema.safeParse(raw);
+  return productGroupSchema.safeParse({ ...raw, commonImages: jsonField(formData, "commonImages"), variants: jsonField(formData, "variants"), removed: jsonField(formData, "removed") });
+}
+
+/** Like toFieldErrors, but keyed by the whole path, e.g. "variants.0.price". */
+function toPathErrors(issues: { path: PropertyKey[]; message: string }[]) {
+  const errors: Record<string, string> = {};
+  for (const { path, message } of issues) errors[path.join(".") || "form"] ??= message;
+  return errors;
 }
 
 function toFieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
@@ -88,17 +109,41 @@ function toFieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
   return errors;
 }
 
-async function saveProduct(save: (payload: ProductInput) => Promise<unknown>, formData: FormData): Promise<FormState> {
+/** What is wrong with an uploaded picture, or null. */
+async function imageProblem(file: File) {
+  const { m } = await getI18n();
+  if (!(IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) return m.actions.imageType;
+  if (file.size > IMAGE_MAX_BYTES) return fmt(m.actions.imageSize, { mb: IMAGE_MAX_BYTES / 1024 / 1024 });
+  return null;
+}
+
+/** Stores one product picture and returns its path; it is linked to the product when the form is saved. */
+export async function uploadProductImage(formData: FormData): Promise<{ path?: string; error?: string }> {
+  const file = formData.get("image");
+  if (!(file instanceof File)) return { error: (await getI18n()).m.actions.imageType };
+  const problem = await imageProblem(file);
+  if (problem) return { error: problem };
+  const payload = new FormData();
+  payload.append("image", file, file.name);
+  try {
+    return { path: (await productService.uploadImage(payload)).data.path };
+  } catch (err) {
+    if (err instanceof ApiError) return { error: err.message };
+    throw err;
+  }
+}
+
+async function saveProduct(save: (payload: ProductGroupInput) => Promise<unknown>, formData: FormData): Promise<FormState> {
   const parsed = formToProduct(formData);
   if (!parsed.success) {
     const { m } = await getI18n();
-    return { error: m.actions.fixFields, fieldErrors: toFieldErrors(parsed.error.issues) };
+    return { error: m.actions.fixFields, fieldErrors: toPathErrors(parsed.error.issues) };
   }
   try {
     await save(parsed.data);
   } catch (err) {
     if (err instanceof ApiError) {
-      return { error: err.message, fieldErrors: err.issues ? toFieldErrors(err.issues) : undefined };
+      return { error: err.message, fieldErrors: err.issues ? toPathErrors(err.issues) : undefined };
     }
     throw err;
   }
@@ -154,11 +199,8 @@ async function saveWithImage(
   const fieldErrors = parsed.success ? {} : toFieldErrors(parsed.error.issues);
   const image = formData.get("image");
   const file = image instanceof File && image.size > 0 ? image : null;
-  if (file && !(IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
-    fieldErrors.image = m.actions.imageType;
-  } else if (file && file.size > IMAGE_MAX_BYTES) {
-    fieldErrors.image = fmt(m.actions.imageSize, { mb: IMAGE_MAX_BYTES / 1024 / 1024 });
-  }
+  const problem = file && (await imageProblem(file));
+  if (problem) fieldErrors.image = problem;
   if (!parsed.success || Object.keys(fieldErrors).length > 0) {
     return { error: m.actions.fixFields, fieldErrors };
   }
@@ -301,6 +343,38 @@ export async function importColors(formData: FormData): Promise<ImportResult> {
   }
 }
 
+/* ---------- Sizes ---------- */
+
+async function saveSize(save: (payload: SizeInput) => Promise<unknown>, formData: FormData): Promise<FormState> {
+  const parsed = sizeInputSchema.safeParse({ name: formData.get("name"), isActive: formData.get("isActive") === "on" });
+  if (!parsed.success) {
+    const { m } = await getI18n();
+    return { error: m.actions.fixFields, fieldErrors: toFieldErrors(parsed.error.issues) };
+  }
+  try {
+    await save(parsed.data);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { error: err.message, fieldErrors: err.issues ? toFieldErrors(err.issues) : undefined };
+    }
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  redirect("/sizes");
+}
+
+export async function createSize(_prev: FormState, formData: FormData) {
+  return saveSize(sizeService.createSize, formData);
+}
+
+export async function updateSize(id: string, _prev: FormState, formData: FormData) {
+  return saveSize((payload) => sizeService.updateSize(id, payload), formData);
+}
+
+export async function deleteSize(id: string): Promise<ActionResult> {
+  return runMutation(() => sizeService.deleteSize(id));
+}
+
 /* ---------- Active / inactive switches ---------- */
 
 export async function setProductStatus(id: string, isActive: boolean): Promise<ActionResult> {
@@ -315,8 +389,23 @@ export async function setColorStatus(id: string, isActive: boolean): Promise<Act
   return runMutation(() => colorService.setColorStatus(id, isActive));
 }
 
+export async function setSizeStatus(id: string, isActive: boolean): Promise<ActionResult> {
+  return runMutation(() => sizeService.setSizeStatus(id, isActive));
+}
+
 export async function setSubCategoryStatus(id: string, isActive: boolean): Promise<ActionResult> {
   return runMutation(() => subCategoryService.setSubCategoryStatus(id, isActive));
+}
+
+/* ---------- Online orders & customers ---------- */
+
+export async function setOrderStatus(id: string, status: OrderStatus): Promise<ActionResult> {
+  return runMutation(() => orderService.setOrderStatus(id, status));
+}
+
+/** Allows or blocks the customer's login. */
+export async function setCustomerStatus(id: string, isActive: boolean): Promise<ActionResult> {
+  return runMutation(() => customerService.setCustomerStatus(id, isActive));
 }
 
 /* ---------- Store settings ---------- */

@@ -1,30 +1,27 @@
-import { http, tokenStore } from "@/lib/axios";
-import type { ForgotPasswordPayload, LoginPayload, SignupPayload } from "@/lib/payloads";
+import type { Customer, CustomerLoginInput, CustomerSession, ForgotPasswordInput, ResetPasswordInput, SignupInput } from "@shopease/shared";
+import { http } from "@/lib/axios";
 
-export type LoginResponse = { token: string; expiresIn: number };
-
-/** POST /api/auth/login — stores the returned token for later requests. */
-export async function login(payload: LoginPayload) {
-  const res = await http.post<LoginResponse, LoginPayload>("/api/auth/login", payload);
-  tokenStore.set(res.data.token);
-  return res;
+/** POST /api/auth/login */
+export function login(payload: CustomerLoginInput) {
+  return http.post<CustomerSession, CustomerLoginInput>("/api/auth/login", payload);
 }
 
-/** POST /api/auth/signup — endpoint must be provided by the backend API. */
-export function signup(payload: SignupPayload) {
-  return http.post<{ ok: boolean }, SignupPayload>("/api/auth/signup", payload);
+/** POST /api/auth/signup — creates the account and logs in. */
+export function signup(payload: SignupInput) {
+  return http.post<CustomerSession, SignupInput>("/api/auth/signup", payload);
 }
 
-/** POST /api/auth/forgot-password — endpoint must be provided by the backend API. */
-export function forgotPassword(payload: ForgotPasswordPayload) {
-  return http.post<{ ok: boolean }, ForgotPasswordPayload>("/api/auth/forgot-password", payload);
+/** POST /api/auth/forgot-password — emails a reset link if the account exists. */
+export function forgotPassword(payload: ForgotPasswordInput) {
+  return http.post<{ ok: boolean }, ForgotPasswordInput>("/api/auth/forgot-password", payload);
 }
 
-/** GET /api/auth/me */
+/** POST /api/auth/reset-password — `token` comes from the emailed link. */
+export function resetPassword(payload: ResetPasswordInput) {
+  return http.post<{ ok: boolean }, ResetPasswordInput>("/api/auth/reset-password", payload);
+}
+
+/** GET /api/auth/me — the logged-in customer; 401 when the login is no longer valid. */
 export function me() {
-  return http.get<{ ok: boolean }>("/api/auth/me");
-}
-
-export function logout() {
-  tokenStore.clear();
+  return http.get<Customer>("/api/auth/me");
 }

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { PAYMENT_METHODS, formatINR, includedTax, roundMoney, type PaymentMethod } from "@shopease/shared";
+import ProductThumb from "@/components/ProductThumb";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import { createSale } from "@/lib/actions";
@@ -10,11 +11,15 @@ import { clearCart, useCart, writeCart } from "@/lib/posCart";
 /** What the desk needs to know about a product. */
 export type PosProduct = {
   id: string;
+  /** With size and colour. */
   name: string;
+  sku?: string;
   barcode?: string;
   price: number;
   stock: number;
   emoji: string;
+  /** Absolute URL of its picture. */
+  image?: string;
   isActive: boolean;
 };
 
@@ -25,10 +30,11 @@ export default function PosTerminal({ products, taxRate }: { products: PosProduc
   const { m } = useI18n();
   const t = m.pos;
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const byBarcode = useMemo(
-    () => new Map(products.filter((p) => p.barcode).map((p) => [p.barcode!.toLowerCase(), p])),
-    [products],
-  );
+  // Barcodes, and SKUs typed by hand. Barcodes come last, so they win if both happen to be the same.
+  const byCode = useMemo(() => {
+    const codes = (key: "sku" | "barcode") => products.flatMap((p): [string, PosProduct][] => (p[key] ? [[p[key].toLowerCase(), p]] : []));
+    return new Map([...codes("sku"), ...codes("barcode")]);
+  }, [products]);
 
   // The current bill lives in localStorage, so "Add to bill" on the Products page lands here too.
   const lines = useCart();
@@ -52,10 +58,11 @@ export default function PosTerminal({ products, taxRate }: { products: PosProduc
   const matches = search.trim()
     ? products
         .filter((p) => {
-          const q = search.trim().toLowerCase();
-          return p.name.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q);
+          // Every word must match, so "oxide 500 coral" finds one size and colour.
+          const text = `${p.name} ${p.sku ?? ""} ${p.barcode ?? ""}`.toLowerCase();
+          return search.trim().toLowerCase().split(/\s+/).every((word) => text.includes(word));
         })
-        .slice(0, 8)
+        .slice(0, 30)
     : [];
 
   function quantityOf(id: string) {
@@ -89,7 +96,7 @@ export default function PosTerminal({ products, taxRate }: { products: PosProduc
     e.preventDefault();
     const code = scan.trim();
     if (!code) return;
-    const product = byBarcode.get(code.toLowerCase());
+    const product = byCode.get(code.toLowerCase());
     if (product) add(product);
     else setMessage({ tone: "error", text: fmt(t.noBarcode, { code }) });
     setScan("");
@@ -161,9 +168,9 @@ export default function PosTerminal({ products, taxRate }: { products: PosProduc
                       onClick={() => { add(p); setSearch(""); }}
                       className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <span className="text-lg" aria-hidden>{p.emoji}</span>
+                      <ProductThumb src={p.image} emoji={p.emoji} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{p.name}</span>
+                        <span className="block font-medium">{p.name}</span>
                         <span className="block font-mono text-xs text-gray-400">{p.barcode}</span>
                       </span>
                       <span className="text-right">
@@ -207,7 +214,7 @@ export default function PosTerminal({ products, taxRate }: { products: PosProduc
                 <tr key={p.id}>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <span aria-hidden>{p.emoji}</span>
+                      <ProductThumb src={p.image} emoji={p.emoji} />
                       <div>
                         <p className="font-medium">{p.name}</p>
                         <p className="text-xs text-gray-400">

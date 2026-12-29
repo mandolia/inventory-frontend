@@ -1,7 +1,9 @@
+import { FREE_DELIVERY_FROM, formatINR } from "@shopease/shared";
 import Link from "next/link";
 import { Suspense } from "react";
 import ProductCard from "@/components/ProductCard";
 import { getCategories, getProducts } from "@/lib/api";
+import { groupVariants } from "@/lib/variants";
 import { getStoreSettings } from "@/lib/settings";
 
 const CATEGORY_TINTS = ["bg-indigo-100", "bg-pink-100", "bg-amber-100", "bg-emerald-100", "bg-sky-100", "bg-violet-100"];
@@ -66,8 +68,8 @@ async function ProductGrid() {
   }
   return (
     <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-      {products.map((p) => (
-        <ProductCard key={p.id} product={p} />
+      {groupVariants(products).map((s) => (
+        <ProductCard key={s.product.id} {...s} />
       ))}
     </div>
   );
@@ -135,7 +137,7 @@ export default async function Home() {
       <section className="border-b border-gray-200 bg-white">
         <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-center sm:grid-cols-3 sm:px-6 lg:px-8">
           {[
-            ["🚚", "Free Shipping", "On orders over ₹499"],
+            ["🚚", "Free Shipping", `On orders over ${formatINR(FREE_DELIVERY_FROM)}`],
             ["↩️", "Easy Returns", "30-day return policy"],
             ["🔒", "Secure Payment", "100% protected checkout"],
           ].map(([icon, title, text]) => (

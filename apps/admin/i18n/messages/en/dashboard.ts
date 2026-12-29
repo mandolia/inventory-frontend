@@ -5,6 +5,7 @@ export const dashboard = {
   addProduct: "+ Add product",
   todaysSales: "Today's sales",
   billsToday: "Bills today",
+  newOrders: "New orders to confirm",
   totalProducts: "Total products",
   activeProducts: "Active (visible in store)",
   outOfStock: "Out of stock",

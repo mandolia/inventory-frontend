@@ -1,5 +1,5 @@
 import "server-only";
-import type { Paginated, Product, ProductInput, StatusInput } from "@shopease/shared";
+import type { Paginated, Product, ProductGroupInput, ProductInput, StatusInput } from "@shopease/shared";
 import { http } from "@/lib/axios";
 
 const productPath = (id: string) => `/api/products/${encodeURIComponent(id)}`;
@@ -14,14 +14,27 @@ export async function getProduct(id: string) {
   return (await http.get<Product>(productPath(id))).data;
 }
 
-/** POST /api/products */
-export function createProduct(payload: ProductInput) {
-  return http.post<Product, ProductInput>("/api/products", payload);
+/** GET /api/products?all=true&group — the product with all its variants (sizes / colours), oldest first. */
+export async function getVariants(product: Product) {
+  if (!product.variantGroup) return [product];
+  const variants = (await http.get<Product[]>("/api/products", { all: true, group: product.variantGroup })).data;
+  // Ids grow over time, which keeps the order in which the variants were added.
+  return variants.sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-/** PUT /api/products/:id — full update */
-export function updateProduct(id: string, payload: ProductInput) {
-  return http.put<Product, ProductInput>(productPath(id), payload);
+/** POST /api/products/images — multipart: image. Returns the path to save with the product. */
+export function uploadImage(payload: FormData) {
+  return http.post<{ path: string }, FormData>("/api/products/images", payload, { headers: { "Content-Type": "multipart/form-data" } });
+}
+
+/** POST /api/products/group — a product with its variants */
+export function createProduct(payload: ProductGroupInput) {
+  return http.post<Product[], ProductGroupInput>("/api/products/group", payload);
+}
+
+/** PUT /api/products/:id/group — full update of the product that variant `id` belongs to, with all its variants */
+export function updateProduct(id: string, payload: ProductGroupInput) {
+  return http.put<Product[], ProductGroupInput>(`${productPath(id)}/group`, payload);
 }
 
 /** PATCH /api/products/:id — partial update */

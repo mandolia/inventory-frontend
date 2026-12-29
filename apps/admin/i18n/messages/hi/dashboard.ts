@@ -6,6 +6,7 @@ export const dashboard: typeof en = {
   addProduct: "+ उत्पाद जोड़ें",
   todaysSales: "आज की बिक्री",
   billsToday: "आज के बिल",
+  newOrders: "पुष्टि के लिए नए ऑर्डर",
   totalProducts: "कुल उत्पाद",
   activeProducts: "सक्रिय (स्टोर में दिख रहे)",
   outOfStock: "स्टॉक खत्म",

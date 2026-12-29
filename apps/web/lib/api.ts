@@ -4,9 +4,10 @@ const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
 /**
  * Fetches active products from the API. Always fresh, so admin edits show up immediately.
- * Optional filters: category / subCategory (id or slug).
+ * Optional filters: category / subCategory (id or slug), group (the variants of one product).
+ * Every variant (size / colour) is an entry of its own: see groupVariants.
  */
-export async function getProducts(filter: { category?: string; subCategory?: string } = {}): Promise<Product[]> {
+export async function getProducts(filter: { category?: string; subCategory?: string; group?: string } = {}): Promise<Product[]> {
   const params = new URLSearchParams(Object.entries(filter).filter((e): e is [string, string] => !!e[1]));
   const res = await fetch(`${API_URL}/api/products${params.size ? `?${params}` : ""}`, { cache: "no-store" });
   const body = (await res.json()) as ApiResponse<Product[]>;
