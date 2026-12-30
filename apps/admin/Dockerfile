@@ -20,7 +20,10 @@ FROM base AS builder
 COPY --from=deps /app ./
 COPY packages/shared ./packages/shared
 COPY apps/admin ./apps/admin
-ENV NEXT_STANDALONE=1
+# Cloudinary account the images are in (public). Written into the browser code at build time.
+ARG NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=
+ENV NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=${NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME} \
+    NEXT_STANDALONE=1
 RUN npm run build --workspace @shopease/admin
 
 # ---- Runtime: only the standalone server, static files and public/ ----

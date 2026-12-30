@@ -25,8 +25,11 @@ COPY apps/web ./apps/web
 # API is unreachable) and is set again at runtime.
 ARG NEXT_PUBLIC_API_URL=http://localhost:8080
 ARG API_URL=http://api:8080
+# Cloudinary account the images are in (public), also written into the browser code.
+ARG NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
     API_URL=${API_URL} \
+    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=${NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME} \
     NEXT_STANDALONE=1
 RUN npm run build --workspace @shopease/web
 

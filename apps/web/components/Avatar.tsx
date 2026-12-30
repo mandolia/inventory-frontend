@@ -1,9 +1,9 @@
 import type { Customer } from "@shopease/shared";
-import { BASE_URL } from "@/lib/axios";
+import { imageUrl } from "@/lib/images";
 
 /** Round profile picture, or the first letter of the name. `src` overrides the saved picture (preview). */
 export default function Avatar({ customer, src, className = "h-8 w-8 text-sm" }: { customer: Pick<Customer, "name" | "image">; src?: string | null; className?: string }) {
-  const image = src === undefined ? customer.image && `${BASE_URL}${customer.image}` : src;
+  const image = src === undefined ? imageUrl(customer.image) : src;
   return (
     <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-indigo-100 font-semibold text-indigo-700 ${className}`} aria-hidden>
       {image ? (

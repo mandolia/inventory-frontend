@@ -1,4 +1,5 @@
 import type { ApiResponse, CategoryItem, Product } from "@shopease/shared";
+import { imageUrl } from "@/lib/images";
 
 const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
@@ -30,7 +31,5 @@ export async function getCategories(): Promise<CategoryItem[]> {
   const res = await fetch(`${API_URL}/api/categories`, { cache: "no-store" });
   const body = (await res.json()) as ApiResponse<CategoryItem[]>;
   if (!res.ok || !body.success) throw new Error(body.message ?? `API responded with ${res.status}`);
-  // Images are loaded by the browser, so use the public API URL.
-  const publicUrl = process.env.NEXT_PUBLIC_API_URL ?? API_URL;
-  return body.data.map((c) => ({ ...c, image: c.image && `${publicUrl}${c.image}` }));
+  return body.data.map((c) => ({ ...c, image: imageUrl(c.image) }));
 }

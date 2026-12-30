@@ -91,7 +91,12 @@ export const MAX_PRODUCT_IMAGES = 8;
 
 /** Pictures uploaded with POST /api/products/images, main one first. Left out: unchanged. */
 const productImagesSchema = z
-  .array(z.string().regex(/^\/uploads\/products\/[\w-]+\.(jpg|png|webp|gif)$/, "Invalid image"))
+  .array(
+    z.string().regex(
+      /^(\/uploads|https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\/[\w/-]+)\/products\/[\w-]+\.(jpg|png|webp|gif)$/,
+      "Invalid image",
+    ),
+  )
   .max(MAX_PRODUCT_IMAGES, `At most ${MAX_PRODUCT_IMAGES} images`)
   .transform((paths) => [...new Set(paths)])
   .optional();
@@ -161,7 +166,7 @@ export type Product = Omit<ProductInput, "category" | "subCategory" | "productCo
   subCategory?: CategoryRef | null;
   productColor?: ColorRef | null;
   size?: SizeRef | null;
-  /** Paths of pictures of this variant only, e.g. "/uploads/products/x.jpg". See productImages. */
+  /** Pictures of this variant only. See productImages and imageAddress. */
   images?: string[];
   /** Paths of pictures shared by all variants. */
   commonImages?: string[];
@@ -331,7 +336,18 @@ export type SizeItem = SizeInput & {
 export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 export const IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 
-/** A category as returned by the API. `image` is a path on the API server, e.g. "/uploads/categories/x.png". */
+/**
+ * Address the browser loads an uploaded image from. `image` is what the API returned: a Cloudinary address, or a
+ * path on the API ("/uploads/..."), which `apiUrl` is put in front of. Images in our own Cloudinary account
+ * (`cloudName`) are asked for at most 1000 pixels wide and in the lightest format the browser supports.
+ */
+export function imageAddress(image: string, apiUrl: string, cloudName?: string) {
+  if (!image.startsWith("https://")) return `${apiUrl}${image}`;
+  const prefix = `https://res.cloudinary.com/${cloudName}/image/upload/`;
+  return cloudName && image.startsWith(prefix) ? `${prefix}c_limit,w_1000,f_auto,q_auto/${image.slice(prefix.length)}` : image;
+}
+
+/** A category as returned by the API. See imageAddress for `image`. */
 export type CategoryItem = {
   id: string;
   name: string;

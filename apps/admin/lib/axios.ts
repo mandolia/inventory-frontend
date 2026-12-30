@@ -8,6 +8,9 @@ import { SESSION_COOKIE } from "./session-cookie";
 /** Admin talks to the API only from the server (server components / server actions). */
 export const BASE_URL = process.env.API_URL ?? "http://localhost:8080";
 
+/** The API passes images on to Cloudinary, which can take a while on a slow connection. */
+const UPLOAD_TIMEOUT = 40000;
+
 export const api = axios.create({
   baseURL: BASE_URL,
   timeout: 15000,
@@ -18,6 +21,7 @@ export const api = axios.create({
 api.interceptors.request.use(async (config) => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (config.data instanceof FormData) config.timeout = UPLOAD_TIMEOUT;
   return config;
 });
 

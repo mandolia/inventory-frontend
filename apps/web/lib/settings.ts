@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import type { ApiResponse, StoreSettings } from "@shopease/shared";
+import { imageUrl } from "@/lib/images";
 
 const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
@@ -31,8 +32,7 @@ export async function getStoreSettings(): Promise<StoreSettings> {
     const res = await fetch(`${API_URL}/api/settings`);
     const body = (await res.json()) as ApiResponse<StoreSettings>;
     if (!res.ok || !body.success) return FALLBACK;
-    const publicUrl = process.env.NEXT_PUBLIC_API_URL ?? API_URL;
-    return { ...body.data, logo: body.data.logo && `${publicUrl}${body.data.logo}` };
+    return { ...body.data, logo: imageUrl(body.data.logo) };
   } catch {
     // API unreachable: keep the site up with the default name.
     return FALLBACK;

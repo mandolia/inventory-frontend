@@ -8,6 +8,7 @@ import ProductImages from "@/components/ProductImages";
 import ProductThumb from "@/components/ProductThumb";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
+import { imageSrc } from "@/lib/images";
 import type { FormState } from "@/lib/actions";
 
 /** A category or sub-category option; `category` is the parent id (sub-categories only). */
@@ -160,7 +161,7 @@ export default function ProductForm({ action, variants = [], categories, subCate
         <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
           <p className="text-sm font-medium text-gray-500">{m.common.preview}</p>
           <div className="mt-3 overflow-hidden rounded-xl ring-1 ring-gray-200">
-            <ProductThumb src={mainImage && `${imageBase}${mainImage}`} emoji={emoji} className={`h-32 text-6xl ${color}`} />
+            <ProductThumb src={mainImage && imageSrc(mainImage, imageBase)} emoji={emoji} className={`h-32 text-6xl ${color}`} />
             <div className="p-3">
               <p className="font-semibold">{name || t.productName}</p>
               <p className="text-sm text-gray-600">{fmt(new Set(prices).size > 1 ? m.variants.fromPrice : "{price}", { price: formatINR(prices.length ? Math.min(...prices) : 0) })}</p>

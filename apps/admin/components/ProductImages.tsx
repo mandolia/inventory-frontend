@@ -6,18 +6,19 @@ import { shrinkImage } from "@shopease/shared/shrinkImage";
 import { fmt } from "@/i18n/config";
 import { useI18n } from "@/i18n/client";
 import { uploadProductImage } from "@/lib/actions";
+import { imageSrc } from "@/lib/images";
 
 type Props = {
   id: string;
   label: string;
   hint?: string;
-  /** Paths on the API, main picture first. */
+  /** As returned by the API, main picture first. */
   images: string[];
   /** Takes a function, because uploads finish later than they start. */
   onChange: (update: (images: string[]) => string[]) => void;
   /** Called with +1 / -1 when an upload round starts / ends, so the form can wait for it. */
   onBusy: (change: number) => void;
-  /** Where the browser loads the pictures from. */
+  /** Where the browser reaches the API. */
   imageBase: string;
   error?: string;
 };
@@ -67,7 +68,7 @@ export default function ProductImages({ id, label, hint, images, onChange, onBus
         {images.map((path, i) => (
           <li key={path} className="relative h-20 w-20 rounded-lg bg-white ring-1 ring-gray-300">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`${imageBase}${path}`} alt={fmt(t.imageNumber, { number: i + 1 })} className="h-full w-full rounded-lg object-contain" />
+            <img src={imageSrc(path, imageBase)} alt={fmt(t.imageNumber, { number: i + 1 })} className="h-full w-full rounded-lg object-contain" />
             {i === 0 ? (
               <span className="absolute inset-x-0 bottom-0 rounded-b-lg bg-gray-900/70 text-center text-[11px] text-white">{t.mainImage}</span>
             ) : (

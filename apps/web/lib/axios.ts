@@ -17,6 +17,9 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
+/** The API passes images on to Cloudinary, which can take a while on a slow connection. */
+const UPLOAD_TIMEOUT = 40000;
+
 export const api = axios.create({
   baseURL: BASE_URL,
   timeout: 15000,
@@ -27,6 +30,7 @@ export const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = tokenStore.get();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (config.data instanceof FormData) config.timeout = UPLOAD_TIMEOUT;
   return config;
 });
 

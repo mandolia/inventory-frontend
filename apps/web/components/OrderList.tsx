@@ -5,7 +5,7 @@ import { useState } from "react";
 import { DEFAULT_EMOJI, formatINR } from "@shopease/shared";
 import OrderStatusBadge from "@/components/OrderStatusBadge";
 import ProductImage from "@/components/ProductImage";
-import { BASE_URL } from "@/lib/axios";
+import { imageUrl } from "@/lib/images";
 import { formatDate } from "@/lib/formatDate";
 import { getOrders } from "@/lib/services/orders";
 import { useLoad } from "@/lib/useLoad";
@@ -45,7 +45,7 @@ export default function OrderList() {
                 <div className="mt-3 flex items-center gap-3">
                   {order.items.slice(0, 4).map((item, i) => (
                     <span key={i} className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
-                      <ProductImage product={{ emoji: item.emoji ?? DEFAULT_EMOJI }} src={item.image && `${BASE_URL}${item.image}`} emojiClassName="text-3xl" />
+                      <ProductImage product={{ emoji: item.emoji ?? DEFAULT_EMOJI }} src={imageUrl(item.image)} emojiClassName="text-3xl" />
                     </span>
                   ))}
                   {order.items.length > 4 && <span className="text-sm text-gray-500">+{order.items.length - 4}</span>}

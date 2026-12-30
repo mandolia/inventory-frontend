@@ -6,7 +6,7 @@ import { CUSTOMER_CAN_CANCEL, DEFAULT_EMOJI, formatINR } from "@shopease/shared"
 import AddressText from "@/components/AddressText";
 import OrderStatusBadge from "@/components/OrderStatusBadge";
 import ProductImage from "@/components/ProductImage";
-import { BASE_URL } from "@/lib/axios";
+import { imageUrl } from "@/lib/images";
 import { formatDate } from "@/lib/formatDate";
 import { cancelOrder, getOrder } from "@/lib/services/orders";
 import { errorText, useLoad } from "@/lib/useLoad";
@@ -51,7 +51,7 @@ export default function OrderDetails({ id, justPlaced }: { id: string; justPlace
         {order.items.map((item, i) => (
           <li key={i} className="flex items-center gap-4 p-4">
             <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
-              <ProductImage product={{ emoji: item.emoji ?? DEFAULT_EMOJI }} src={item.image && `${BASE_URL}${item.image}`} emojiClassName="text-3xl" />
+              <ProductImage product={{ emoji: item.emoji ?? DEFAULT_EMOJI }} src={imageUrl(item.image)} emojiClassName="text-3xl" />
             </span>
             <div className="min-w-0 flex-1">
               {item.product ? <Link href={`/products/${item.product}`} className="font-medium hover:text-indigo-600">{item.name}</Link> : <p className="font-medium">{item.name}</p>}
